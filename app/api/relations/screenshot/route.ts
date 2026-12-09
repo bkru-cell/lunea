@@ -26,6 +26,29 @@ function cleanBase64(raw: string): string {
   return raw.replace(/^data:[^;]+;base64,/, '').trim();
 }
 
+export async function GET(req: NextRequest) {
+  const userId = req.nextUrl.searchParams.get('userId');
+  if (!userId) {
+    return NextResponse.json({ history: [] });
+  }
+
+  try {
+    const supabase = getSupabaseAdminClient();
+    const { data, error } = await supabase
+      .from('readings')
+      .select('id, user_note, ai_result, created_at')
+      .eq('user_id', userId)
+      .eq('type', 'screenshot')
+      .order('created_at', { ascending: false })
+      .limit(15);
+
+    if (error) throw error;
+    return NextResponse.json({ history: data || [] });
+  } catch {
+    return NextResponse.json({ history: [] });
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -55,7 +78,7 @@ export async function POST(req: NextRequest) {
       if (dbUser) currentUser = dbUser;
       if (dbMem) userMemory = dbMem;
     } catch {
-      // Используем переданный профиль в режиме предпросмотра
+      // Используем переданный профиль
     }
 
     if (!currentUser) {
@@ -80,9 +103,14 @@ export async function POST(req: NextRequest) {
       currentUser.display_name || currentUser.first_name || 'подруга';
     let analysis = buildCarefulFallbackAnalysis(userNote || '', displayName);
     let usedAi = false;
+    let aiDebug = '';
 
-    const geminiKey = process.env.GEMINI_API_KEY;
-    if (geminiKey && base64Data) {
+    const geminiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!geminiKey) {
+      aiDebug = 'На Vercel не задан GEMINI_API_KEY';
+    } else if (!base64Data) {
+      aiDebug = 'Скриншот не передан (работает тестовый режим без фото)';
+    } else {
       try {
         const astroText = userMemory?.astro_summary?.summary_text || '';
         const facts = Array.isArray(userMemory?.facts)
@@ -96,21 +124,22 @@ export async function POST(req: NextRequest) {
               .join('; ')
           : '';
 
-        // Трёхслойный промпт: 1) Ядро личности, 2) Динамическая память, 3) Модульный шаблон
         const promptText = [
           'СЛОЙ 1 — ЯДРО ЛИЧНОСТИ:',
-          'Ты LUNÉA — мудрая, тёплая и бережная подруга с глубоким пониманием психологии отношений. Общайся на «ты», живым русским языком, без канцелярита, без фраз «как ИИ», без навешивания диагнозов («нарцисс», «абьюзер») и без резких директив («бросай его»).',
+          'Ты LUNÉA — мудрая, тёплая, внимательная подруга с глубоким пониманием психологии отношений. Общайся на «ты», живым русским языком, без канцелярита, без фраз «как ИИ», без навешивания диагнозов («нарцисс», «абьюзер») и без резких директив («бросай его»).',
           '',
           'СЛОЙ 2 — ДИНАМИЧЕСКАЯ ПАМЯТЬ О ПОЛЬЗОВАТЕЛЕ:',
           `Имя: ${displayName}.`,
           astroText ? `Астро-профиль: ${astroText}.` : '',
           relContext ? `Прошлый контекст отношений: ${relContext}.` : '',
           facts ? `Недавние факты из диалогов: ${facts}.` : '',
-          `Комментарий к этому скриншоту: ${userNote || 'не указан'}.`,
+          `Комментарий девушки к этому скриншоту: ${userNote || 'не указан'}.`,
           '',
-          'СЛОЙ 3 — МОДУЛЬНЫЙ ШАБЛОН (РАЗБОР СКРИНШОТА ПЕРЕПИСКИ):',
-          'Внимательно прочитай текст на прикреплённом скриншоте переписки и верни ТОЛЬКО валидный JSON со строго 4 блоками:',
-          '{"support":"2-3 тёплых предложения поддержки","what_is_happening":"суть происходящего в переписке по фактам и тону, 3-4 предложения","what_to_notice":"главный психологический нюанс и на что обратить внимание, 2-3 предложения","replies":{"soft":"мягкий тёплый вариант ответа","boundaries":"спокойный вариант с личными границами","flirt":"лёгкий игривый вариант ответа"}}',
+          'СЛОЙ 3 — ГЛУБОКИЙ РАЗБОР СКРИНШОТА ПЕРЕПИСКИ:',
+          'Внимательно прочитай КАЖДОЕ сообщение на прикреплённом скриншоте (кто что написал, время, тон, эмодзи, паузы).',
+          'Обязательно опирайся на реальные фразы со скриншота, цитируй ключевые моменты, не пиши общих шаблонов.',
+          'Сделай разбор глубоким и развёрнутым. Верни ТОЛЬКО валидный JSON со строго 4 полями:',
+          '{"support":"3–4 тёплых, живых предложения поддержки с опорой на её чувства в этой конкретной переписке","what_is_happening":"подробный разбор переписки на 5–7 предложений: процитируй конкретные фразы собеседника и девушки со скриншота, разбери скрытую динамику, интонацию, инициативу и почему диалог пошёл именно так","what_to_notice":"3–4 предложения: главный психологический нюанс, точка риска или скрытый сигнал, который легко пропустить на эмоциях","replies":{"soft":"естественный мягкий и тёплый ответ под эту конкретную переписку (1–3 предложения)","boundaries":"спокойный, уверенный ответ с личными границами без агрессии (1–3 предложения)","flirt":"лёгкий игривый ответ, который мягко снимает напряжение (1–2 предложения)"}}',
         ]
           .filter(Boolean)
           .join('\n');
@@ -129,7 +158,7 @@ export async function POST(req: NextRequest) {
                     { text: promptText },
                     {
                       inlineData: {
-                        mimeType: mimeType || 'image/png',
+                        mimeType: mimeType || 'image/jpeg',
                         data: cleanBase64(String(base64Data)),
                       },
                     },
@@ -138,6 +167,7 @@ export async function POST(req: NextRequest) {
               ],
               generationConfig: {
                 temperature: 0.75,
+                maxOutputTokens: 2048,
                 responseMimeType: 'application/json',
               },
             }),
@@ -161,11 +191,18 @@ export async function POST(req: NextRequest) {
             ) {
               analysis = parsed;
               usedAi = true;
+            } else {
+              aiDebug = 'Gemini вернул неполный JSON';
             }
+          } else {
+            aiDebug = 'Gemini не вернул JSON';
           }
+        } else {
+          const errBody = await aiRes.text().catch(() => '');
+          aiDebug = `Gemini API ${aiRes.status}: ${errBody.slice(0, 120)}`;
         }
-      } catch {
-        // При сетевой ошибке или отсутствии квоты оставляем бережный разбор
+      } catch (e: unknown) {
+        aiDebug = e instanceof Error ? e.message : 'Ошибка запроса к Gemini';
       }
     }
 
@@ -182,6 +219,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    let savedReadingId: string | null = null;
     try {
       if (access.source === 'free_gift' || access.source === 'paid_credits') {
         const { data: savedUser } = await supabase
@@ -196,21 +234,27 @@ export async function POST(req: NextRequest) {
         if (savedUser) updatedUser = savedUser;
       }
 
-      await supabase.from('readings').insert({
-        user_id: currentUser.id,
-        type: 'screenshot',
-        user_note: userNote || null,
-        input_payload: { fileName: fileName || 'screenshot.png', usedAi },
-        ai_result: analysis,
-        is_free_gift: access.source === 'free_gift',
-      });
+      const { data: insertedReading } = await supabase
+        .from('readings')
+        .insert({
+          user_id: currentUser.id,
+          type: 'screenshot',
+          user_note: userNote || null,
+          input_payload: { fileName: fileName || 'screenshot.jpg', usedAi },
+          ai_result: analysis,
+          is_free_gift: access.source === 'free_gift',
+        })
+        .select('id, user_note, ai_result, created_at')
+        .single();
+
+      if (insertedReading) savedReadingId = insertedReading.id;
 
       const prevRel = Array.isArray(userMemory?.relationships_context)
         ? userMemory.relationships_context
         : [];
       const summaryEntry = `Разбор переписки (${new Date()
         .toISOString()
-        .slice(0, 10)}): ${analysis.what_is_happening.slice(0, 160)}`;
+        .slice(0, 10)}): ${analysis.what_is_happening.slice(0, 180)}`;
 
       await supabase.from('user_memory').upsert({
         user_id: currentUser.id,
@@ -222,10 +266,16 @@ export async function POST(req: NextRequest) {
         updated_at: new Date().toISOString(),
       });
     } catch {
-      // В локальном режиме превью обновляем состояние на клиенте
+      // В локальном режиме обновляем состояние на клиенте
     }
 
-    return NextResponse.json({ analysis, user: updatedUser, usedAi });
+    return NextResponse.json({
+      analysis,
+      user: updatedUser,
+      usedAi,
+      aiDebug,
+      readingId: savedReadingId,
+    });
   } catch (error: unknown) {
     return NextResponse.json(
       {

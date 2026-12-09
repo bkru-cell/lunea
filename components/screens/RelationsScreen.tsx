@@ -7,6 +7,7 @@ interface RelationsScreenProps {
   user: UserProfile;
   onUserUpdate: (u: UserProfile) => void;
   onOpenPaywall: () => void;
+  onDiscussInChat: (promptText: string) => void;
 }
 
 interface SavedPair {
@@ -21,6 +22,13 @@ interface SavedPair {
     conflict_trigger?: string;
     closeness_tip?: string;
   };
+}
+
+interface HistoryItem {
+  id: string;
+  user_note?: string | null;
+  ai_result: ScreenshotAnalysisResult;
+  created_at: string;
 }
 
 function compressImageToJpegBase64(
@@ -71,6 +79,7 @@ export default function RelationsScreen({
   user,
   onUserUpdate,
   onOpenPaywall,
+  onDiscussInChat,
 }: RelationsScreenProps) {
   const [subTab, setSubTab] = useState<'screenshot' | 'compatibility'>(
     'screenshot'
@@ -84,6 +93,9 @@ export default function RelationsScreen({
   const [userNote, setUserNote] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState<ScreenshotAnalysisResult | null>(null);
+  const [activeNote, setActiveNote] = useState('');
+  const [aiDebug, setAiDebug] = useState('');
+  const [history, setHistory] = useState<HistoryItem[]>([]);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -96,7 +108,19 @@ export default function RelationsScreen({
   const [currentPair, setCurrentPair] = useState<SavedPair | null>(null);
   const [pairs, setPairs] = useState<SavedPair[]>([]);
 
+  const loadHistory = () => {
+    fetch(`/api/relations/screenshot?userId=${encodeURIComponent(user.id)}`, {
+      cache: 'no-store',
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.history)) setHistory(d.history);
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
+    loadHistory();
     fetch(`/api/relations/compatibility?userId=${encodeURIComponent(user.id)}`)
       .then((r) => r.json())
       .then((d) => {
@@ -105,10 +129,22 @@ export default function RelationsScreen({
       .catch(() => {});
   }, [user.id]);
 
+  const handleResetNew = () => {
+    setFileName('');
+    setBase64Data('');
+    setPreviewUrl('');
+    setUserNote('');
+    setResult(null);
+    setActiveNote('');
+    setAiDebug('');
+    setErrorMsg('');
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setErrorMsg('');
+    setAiDebug('');
     setFileName(file.name);
     setPreviewUrl(URL.createObjectURL(file));
 
@@ -130,6 +166,7 @@ export default function RelationsScreen({
 
   const handleAnalyzeScreenshot = async () => {
     setErrorMsg('');
+    setAiDebug('');
     setAnalyzing(true);
     try {
       const res = await fetch('/api/relations/screenshot', {
@@ -164,8 +201,14 @@ export default function RelationsScreen({
       if (!res.ok) {
         throw new Error(data?.error || 'Не удалось разобрать скриншот');
       }
+
       setResult(data.analysis);
+      setActiveNote(userNote);
+      if (data.usedAi === false && data.aiDebug) {
+        setAiDebug(data.aiDebug);
+      }
       if (data.user) onUserUpdate(data.user);
+      loadHistory();
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Ошибка разбора');
     } finally {
@@ -177,6 +220,20 @@ export default function RelationsScreen({
     await navigator.clipboard?.writeText(text).catch(() => {});
     setCopiedKey(key);
     setTimeout(() => setCopiedKey(null), 1800);
+  };
+
+  const handleOpenInChat = () => {
+    if (!result) return;
+    const contextMessage = [
+      'Давай обсудим мой последний разбор переписки.',
+      activeNote ? `Контекст: ${activeNote}.` : '',
+      `Суть разбора: ${result.what_is_happening}`,
+      `На что обратить внимание: ${result.what_to_notice}`,
+      'Помоги мне спокойно разобраться, как лучше поступить дальше.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    onDiscussInChat(contextMessage);
   };
 
   const handleCheckCompatibility = async (e: React.FormEvent) => {
@@ -246,18 +303,35 @@ export default function RelationsScreen({
         </div>
       )}
 
+      {aiDebug && (
+        <div className="rounded-xl px-3.5 py-2 text-[11px] text-[#E6C27A] bg-[#E6C27A]/10 border border-[#E6C27A]/30">
+          ⚠️ Режим резервного ответа: {aiDebug}
+        </div>
+      )}
+
       {subTab === 'screenshot' && (
         <div className="space-y-4">
           <section className="lunea-card rounded-2xl p-4 space-y-3.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-[#F7F5F0]">
                 Разбор переписки за 15 сек
               </h2>
-              <span className="text-[11px] text-[#E6C27A]">
-                {user.plan_code === 'free'
-                  ? `Доступно: ${remainingDeep}`
-                  : 'Безлимит'}
-              </span>
+              <div className="flex items-center gap-2">
+                {(previewUrl || result) && (
+                  <button
+                    type="button"
+                    onClick={handleResetNew}
+                    className="text-[11px] px-2.5 py-1 rounded-lg bg-[#E6C27A]/15 border border-[#E6C27A]/40 text-[#E6C27A]"
+                  >
+                    + Новый разбор
+                  </button>
+                )}
+                <span className="text-[11px] text-[#E6C27A]">
+                  {user.plan_code === 'free'
+                    ? `Доступно: ${remainingDeep}`
+                    : 'Безлимит'}
+                </span>
+              </div>
             </div>
 
             <label className="block cursor-pointer rounded-2xl border border-dashed border-[#E6C27A]/40 bg-[#0B0D1E]/70 p-4 text-center hover:border-[#E6C27A]">
@@ -285,7 +359,7 @@ export default function RelationsScreen({
                     Загрузи скриншот переписки
                   </p>
                   <p className="text-[11px] text-[#9DA3C2]">
-                    PNG, JPG — можно и без фото на тесте
+                    PNG, JPG — автосжатие для iPhone и Android
                   </p>
                 </div>
               )}
@@ -322,7 +396,7 @@ export default function RelationsScreen({
                 <span className="text-[11px] uppercase tracking-wider text-[#E6C27A]">
                   1. Поддержка
                 </span>
-                <p className="text-xs text-[#F7F5F0] leading-relaxed">
+                <p className="text-xs text-[#F7F5F0] leading-relaxed whitespace-pre-line">
                   {result.support}
                 </p>
               </div>
@@ -331,7 +405,7 @@ export default function RelationsScreen({
                 <span className="text-[11px] uppercase tracking-wider text-[#E6C27A]">
                   2. Что происходит на самом деле
                 </span>
-                <p className="text-xs text-[#9DA3C2] leading-relaxed">
+                <p className="text-xs text-[#9DA3C2] leading-relaxed whitespace-pre-line">
                   {result.what_is_happening}
                 </p>
               </div>
@@ -340,7 +414,7 @@ export default function RelationsScreen({
                 <span className="text-[11px] uppercase tracking-wider text-[#D98A9C]">
                   3. На что обратить внимание
                 </span>
-                <p className="text-xs text-[#F5DFB0] leading-relaxed">
+                <p className="text-xs text-[#F5DFB0] leading-relaxed whitespace-pre-line">
                   {result.what_to_notice}
                 </p>
               </div>
@@ -392,6 +466,69 @@ export default function RelationsScreen({
                     </p>
                   </div>
                 ))}
+              </div>
+
+              <div className="pt-2 border-t border-white/10 flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={handleOpenInChat}
+                  className="w-full py-3 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
+                >
+                  💬 Обсудить этот разбор в чате с LUNÉA
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetNew}
+                  className="w-full py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-[#9DA3C2]"
+                >
+                  + Загрузить новый скриншот
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* История прошлых разборов */}
+          {history.length > 0 && (
+            <section className="lunea-card rounded-2xl p-4 space-y-2.5">
+              <p className="text-xs font-semibold text-[#F7F5F0]">
+                История разборов ({history.length})
+              </p>
+              <div className="space-y-2">
+                {history.map((item) => {
+                  const dateLabel = item.created_at
+                    ? new Date(item.created_at).toLocaleDateString('ru-RU', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : '';
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setResult(item.ai_result);
+                        setActiveNote(item.user_note || '');
+                        setAiDebug('');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="w-full text-left rounded-xl bg-[#0B0D1E]/75 border border-white/10 p-3 space-y-1 hover:border-[#E6C27A]/40"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-[#F7F5F0] truncate">
+                          {item.user_note || 'Разбор переписки'}
+                        </span>
+                        <span className="text-[10px] text-[#9DA3C2] shrink-0">
+                          {dateLabel}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#9DA3C2] line-clamp-2">
+                        {item.ai_result?.what_is_happening || ''}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}

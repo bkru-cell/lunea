@@ -35,6 +35,7 @@ export default function LuneaHomePage() {
   const [activeTab, setActiveTab] = useState<NavTab>('today');
   const [pricingOpen, setPricingOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [chatSeedPrompt, setChatSeedPrompt] = useState<string | null>(null);
 
   useEffect(() => {
     const initApp = async () => {
@@ -165,6 +166,11 @@ export default function LuneaHomePage() {
             user={user}
             onUserUpdate={setUser}
             onOpenPaywall={() => setPricingOpen(true)}
+            onDiscussInChat={(promptText) => {
+              setChatSeedPrompt(promptText);
+              setAdminOpen(false);
+              setActiveTab('companion');
+            }}
           />
         )}
 
@@ -181,6 +187,8 @@ export default function LuneaHomePage() {
             user={user}
             memory={memory}
             onMemoryUpdate={setMemory}
+            initialPrompt={chatSeedPrompt}
+            onInitialPromptConsumed={() => setChatSeedPrompt(null)}
           />
         )}
 

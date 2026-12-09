@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { UserMemory, UserProfile } from '@/types/lunea';
 
 interface CompanionScreenProps {
   user: UserProfile;
   memory: UserMemory | null;
   onMemoryUpdate: (m: UserMemory) => void;
+  initialPrompt?: string | null;
+  onInitialPromptConsumed?: () => void;
 }
 
 interface ChatMsg {
@@ -19,6 +21,8 @@ export default function CompanionScreen({
   user,
   memory,
   onMemoryUpdate,
+  initialPrompt,
+  onInitialPromptConsumed,
 }: CompanionScreenProps) {
   const name = user.display_name || user.first_name || 'подруга';
   const [messages, setMessages] = useState<ChatMsg[]>([
@@ -30,6 +34,7 @@ export default function CompanionScreen({
   ]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const consumedRef = useRef<string | null>(null);
 
   useEffect(() => {
     fetch(`/api/companion?userId=${encodeURIComponent(user.id)}`)
@@ -81,6 +86,14 @@ export default function CompanionScreen({
     }
   };
 
+  useEffect(() => {
+    if (initialPrompt && consumedRef.current !== initialPrompt) {
+      consumedRef.current = initialPrompt;
+      onInitialPromptConsumed?.();
+      sendMessage(initialPrompt);
+    }
+  }, [initialPrompt]);
+
   return (
     <div className="space-y-3">
       <section className="lunea-card rounded-2xl p-4 space-y-3">
@@ -91,8 +104,8 @@ export default function CompanionScreen({
             </h2>
             <p className="text-[11px] text-[#9DA3C2]">
               Помнит твой контекст ·{' '}
-              {Array.isArray(memory?.facts) ? memory?.facts?.length ?? 0 : 0} заметок в
-              памяти
+              {Array.isArray(memory?.facts) ? memory?.facts?.length ?? 0 : 0}{' '}
+              заметок в памяти
             </p>
           </div>
           <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#D98A9C]/15 text-[#D98A9C] border border-[#D98A9C]/30">
@@ -123,7 +136,7 @@ export default function CompanionScreen({
           {messages.map((m) => (
             <div
               key={m.id}
-              className={`rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+              className={`rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
                 m.role === 'user'
                   ? 'ml-8 bg-[#E6C27A]/20 border border-[#E6C27A]/40 text-[#F7F5F0]'
                   : 'mr-6 bg-[#0B0D1E]/90 border border-white/10 text-[#F7F5F0]'
