@@ -61,6 +61,16 @@ const SPREADS: Array<{
   },
 ];
 
+const FAN_CARDS = [
+  { id: 0, rotate: '-18deg', offsetY: '14px' },
+  { id: 1, rotate: '-12deg', offsetY: '7px' },
+  { id: 2, rotate: '-6deg', offsetY: '2px' },
+  { id: 3, rotate: '0deg', offsetY: '0px' },
+  { id: 4, rotate: '6deg', offsetY: '2px' },
+  { id: 5, rotate: '12deg', offsetY: '7px' },
+  { id: 6, rotate: '18deg', offsetY: '14px' },
+];
+
 const CUSTOM_QUESTION_EXAMPLES = [
   'Что сейчас тормозит мой рост в работе и на что опереться?',
   'Как мне лучше поступить в этой ситуации, чтобы не жалеть?',
@@ -69,7 +79,7 @@ const CUSTOM_QUESTION_EXAMPLES = [
 
 const TAROT_LOADING_STEPS = [
   'Тасую колоду и настраиваюсь на твой запрос...',
-  'Вытягиваю карты по позициям расклада...',
+  'Раскрываю выбранные тобой карты...',
   'Связываю символы карт с твоим контекстом...',
   'Собираю цельный ответ и практический ориентир...',
 ];
@@ -91,6 +101,7 @@ export default function TarotAstroScreen({
 
   // Состояние Таро
   const [selectedSpread, setSelectedSpread] = useState<SpreadKey>('between_us');
+  const [selectedFanCards, setSelectedFanCards] = useState<number[]>([]);
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
@@ -100,7 +111,9 @@ export default function TarotAstroScreen({
 
   // Состояние Натальной карты
   const [astroMode, setAstroMode] = useState<'self' | 'other'>('self');
-  const [selfName, setSelfName] = useState(user.display_name || user.first_name || '');
+  const [selfName, setSelfName] = useState(
+    user.display_name || user.first_name || ''
+  );
   const [selfBirthDate, setSelfBirthDate] = useState(user.birth_date || '');
   const [selfBirthTime, setSelfBirthTime] = useState(user.birth_time || '');
   const [selfBirthCity, setSelfBirthCity] = useState(user.birth_city || '');
@@ -139,7 +152,6 @@ export default function TarotAstroScreen({
     return () => clearInterval(timer);
   }, [natalLoading]);
 
-  // Подгружаем сохранённую натальную карту пользователя
   useEffect(() => {
     fetch(`/api/astro/natal?userId=${encodeURIComponent(user.id)}`, {
       cache: 'no-store',
@@ -152,8 +164,29 @@ export default function TarotAstroScreen({
   }, [user.id]);
 
   const isCustomSpread = selectedSpread === 'custom_question';
+  const requiredCardCount = selectedSpread === 'daily_advice' ? 1 : 3;
+  const fanReady = selectedFanCards.length === requiredCardCount;
   const canSubmitTarot =
-    !loading && (!isCustomSpread || question.trim().length > 0);
+    !loading && fanReady && (!isCustomSpread || question.trim().length > 0);
+
+  const handleSelectSpread = (key: SpreadKey) => {
+    setSelectedSpread(key);
+    setSelectedFanCards([]);
+  };
+
+  const handleToggleFanCard = (cardId: number) => {
+    if (loading) return;
+    setSelectedFanCards((prev) => {
+      if (prev.includes(cardId)) {
+        return prev.filter((id) => id !== cardId);
+      }
+      if (prev.length >= requiredCardCount) {
+        if (requiredCardCount === 1) return [cardId];
+        return prev;
+      }
+      return [...prev, cardId];
+    });
+  };
 
   const handleDrawSpread = async () => {
     if (!canSubmitTarot) return;
@@ -168,6 +201,7 @@ export default function TarotAstroScreen({
           userId: user.id,
           spreadKey: selectedSpread,
           question,
+          selectedIndices: selectedFanCards,
           userName: user.display_name || user.first_name || 'подруга',
         }),
       });
@@ -176,6 +210,7 @@ export default function TarotAstroScreen({
         setSpreadTitle(data.spreadTitle);
         setCards(data.cards || []);
         setSynthesis(data.synthesis || '');
+        setSelectedFanCards([]);
 
         const newEntries = (data.cards || []).map((c: DrawnCardItem) => ({
           card_name: c.name,
@@ -284,7 +319,7 @@ export default function TarotAstroScreen({
 
       {section === 'tarot' && (
         <div className="space-y-4">
-          <section className="lunea-card rounded-2xl p-4 space-y-3">
+          <section className="lunea-card rounded-2xl p-4 space-y-3.5">
             <h2 className="text-base font-semibold text-[#F7F5F0]">
               Выбери расклад
             </h2>
@@ -296,7 +331,7 @@ export default function TarotAstroScreen({
                     key={sp.key}
                     type="button"
                     disabled={loading}
-                    onClick={() => setSelectedSpread(sp.key)}
+                    onClick={() => handleSelectSpread(sp.key)}
                     className={`p-3 rounded-xl border text-left transition-all disabled:opacity-60 ${
                       sp.fullWidth ? 'col-span-2' : ''
                     } ${
@@ -369,6 +404,57 @@ export default function TarotAstroScreen({
               />
             </div>
 
+            {/* Веер из 7 закрытых карт */}
+            <div className="rounded-2xl bg-[#0B0D1E]/80 border border-[#E6C27A]/20 p-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-[#F7F5F0]">
+                  Выбери{' '}
+                  {requiredCardCount === 1 ? '1 карту' : '3 карты'} из колоды
+                </p>
+                <span className="text-[11px] font-semibold text-[#E6C27A]">
+                  {selectedFanCards.length} / {requiredCardCount}
+                </span>
+              </div>
+
+              <div className="flex items-end justify-center pt-5 pb-3 overflow-hidden">
+                {FAN_CARDS.map((fc, index) => {
+                  const pickOrder = selectedFanCards.indexOf(fc.id);
+                  const isSelected = pickOrder !== -1;
+                  return (
+                    <button
+                      key={fc.id}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => handleToggleFanCard(fc.id)}
+                      style={{
+                        transform: `rotate(${fc.rotate}) translateY(${
+                          isSelected ? '-14px' : fc.offsetY
+                        })`,
+                        zIndex: isSelected ? 20 + pickOrder : index + 1,
+                      }}
+                      className={`relative -mx-2.5 w-14 h-24 rounded-xl border transition-all duration-200 flex flex-col items-center justify-center shrink-0 ${
+                        isSelected
+                          ? 'bg-gradient-to-b from-[#2A3370] to-[#121636] border-[#E6C27A] shadow-lg shadow-[#E6C27A]/30'
+                          : 'bg-gradient-to-b from-[#1A2049] to-[#0B0D1E] border-[#E6C27A]/35 hover:border-[#E6C27A]/70'
+                      }`}
+                    >
+                      <div className="w-11 h-20 rounded-lg border border-[#E6C27A]/25 flex flex-col items-center justify-center">
+                        {isSelected ? (
+                          <span className="w-6 h-6 rounded-full bg-[#E6C27A] text-[#0B0D1E] text-xs font-bold flex items-center justify-center">
+                            {pickOrder + 1}
+                          </span>
+                        ) : (
+                          <span className="text-base text-[#E6C27A]/80">
+                            🌙
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <button
               type="button"
               disabled={!canSubmitTarot}
@@ -378,10 +464,16 @@ export default function TarotAstroScreen({
               {loading ? (
                 <>
                   <span className="w-4 h-4 rounded-full border-2 border-[#0B0D1E]/30 border-t-[#0B0D1E] animate-spin" />
-                  <span>Выкладываю карты...</span>
+                  <span>Раскрываю карты...</span>
                 </>
+              ) : !fanReady ? (
+                `Выбери ещё ${requiredCardCount - selectedFanCards.length} ${
+                  requiredCardCount - selectedFanCards.length === 1
+                    ? 'карту'
+                    : 'карты'
+                } в колоде`
               ) : (
-                'Вытянуть карты ✨'
+                'Раскрыть выбранные карты ✨'
               )}
             </button>
           </section>
@@ -417,7 +509,7 @@ export default function TarotAstroScreen({
 
           {cards.length > 0 && !loading && (
             <section className="space-y-3">
-              <div className="lunea-card rounded-2xl p-4 space-y-2">
+              <div className="lunea-card rounded-2xl p-4 space-y-2.5">
                 <h3 className="text-sm font-semibold text-[#E6C27A]">
                   {spreadTitle}
                 </h3>
@@ -427,17 +519,21 @@ export default function TarotAstroScreen({
                 <button
                   type="button"
                   onClick={() => {
-                    const cardNames = cards.map((c) => c.position + ': ' + c.name).join(', ');
+                    const cardNames = cards
+                      .map((c) => `${c.position}: ${c.name}`)
+                      .join(', ');
                     const msg = [
-                      'Давай обсудим мой расклад Таро «' + spreadTitle + '».',
-                      question.trim() ? 'Мой вопрос: ' + question.trim() : '',
-                      cardNames ? 'Выпавшие карты: ' + cardNames + '.' : '',
-                      'Итог расклада: ' + synthesis,
+                      `Давай обсудим мой расклад Таро «${spreadTitle}».`,
+                      question.trim() ? `Мой вопрос: ${question.trim()}` : '',
+                      cardNames ? `Выпавшие карты: ${cardNames}.` : '',
+                      `Итог расклада: ${synthesis}`,
                       'Помоги мне глубже понять, как применить этот совет в моей ситуации.',
-                    ].filter(Boolean).join('\n');
+                    ]
+                      .filter(Boolean)
+                      .join('\n');
                     onDiscussInChat(msg);
                   }}
-                  className="w-full mt-2 py-2.5 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
+                  className="w-full mt-1 py-2.5 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
                 >
                   💬 Обсудить расклад в чате с LUNÉA
                 </button>
@@ -477,7 +573,6 @@ export default function TarotAstroScreen({
 
       {section === 'astro' && (
         <div className="space-y-4">
-          {/* Переключатель: Моя карта / Другой человек */}
           <form
             onSubmit={handleCalculateNatal}
             className="lunea-card rounded-2xl p-4 space-y-3"
@@ -514,6 +609,7 @@ export default function TarotAstroScreen({
                 👤 Другой человек
               </button>
             </div>
+
             <div>
               <label className="block text-xs text-[#9DA3C2] mb-1">
                 {astroMode === 'self' ? 'Твоё имя' : 'Имя человека'}
@@ -613,7 +709,6 @@ export default function TarotAstroScreen({
             </button>
           </form>
 
-          {/* Живой лоадер натальной карты */}
           {natalLoading && (
             <section className="lunea-card rounded-2xl p-5 text-center space-y-3 border border-[#E6C27A]/30">
               <div className="relative w-12 h-12 mx-auto flex items-center justify-center">
@@ -643,10 +738,8 @@ export default function TarotAstroScreen({
             </section>
           )}
 
-          {/* Результат натальной карты + свёрнутые плашки */}
           {activeChart && !natalLoading && (
             <section className="space-y-3">
-              {/* Шапка с Большой тройкой */}
               <div className="lunea-card rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold text-[#F7F5F0]">
@@ -681,15 +774,18 @@ export default function TarotAstroScreen({
                 <p className="text-xs text-[#F7F5F0] leading-relaxed">
                   {activeChart.short_summary}
                 </p>
+
                 <button
                   type="button"
                   onClick={() => {
                     const msg = [
-                      'Давай обсудим натальную карту (' + activeChart.person_name + ').',
-                      'Большая тройка: Солнце — ' + activeChart.sun_sign + ', Луна — ' + activeChart.moon_sign + ', Асцендент — ' + activeChart.ascendant_sign + '.',
-                      'Краткий портрет: ' + activeChart.short_summary,
+                      `Давай обсудим натальную карту (${activeChart.person_name}).`,
+                      `Большая тройка: Солнце — ${activeChart.sun_sign}, Луна — ${activeChart.moon_sign}, Асцендент — ${activeChart.ascendant_sign}.`,
+                      `Краткий портрет: ${activeChart.short_summary}`,
                       'Расскажи подробнее, на что важнее всего опереться по этой карте.',
-                    ].filter(Boolean).join('\n');
+                    ]
+                      .filter(Boolean)
+                      .join('\n');
                     onDiscussInChat(msg);
                   }}
                   className="w-full py-2.5 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
@@ -698,7 +794,6 @@ export default function TarotAstroScreen({
                 </button>
               </div>
 
-              {/* Свёрнутые плашки по всем 7 темам */}
               <div className="space-y-2">
                 {activeChart.sections.map((sec) => {
                   const isOpen = Boolean(expandedIds[sec.id]);

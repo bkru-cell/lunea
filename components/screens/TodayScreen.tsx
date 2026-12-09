@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import {
   getCardOfTheDay,
   getDailyAstroBackground,
+  TAROT_DECK,
   TarotCardItem,
 } from '@/lib/tarot-and-daily';
 import { MoodState, UserProfile } from '@/types/lunea';
@@ -21,26 +22,55 @@ const MOODS: Array<{ id: MoodState; label: string; emoji: string }> = [
   { id: 'uncertain', label: 'В раздумьях', emoji: '🌫️' },
 ];
 
+const THREE_CARDS_FAN = [
+  { idx: 0, rotate: '-rotate-6 translate-y-1.5', label: 'I' },
+  { idx: 1, rotate: 'rotate-0 -translate-y-1', label: 'II' },
+  { idx: 2, rotate: 'rotate-6 translate-y-1.5', label: 'III' },
+];
+
+function getTodayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function pickDailyCardBySlot(slot: number, userId: string): TarotCardItem {
+  const seedStr = `${getTodayKey()}:${userId}:${slot}`;
+  const seed = seedStr.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  return TAROT_DECK[seed % TAROT_DECK.length] || getCardOfTheDay();
+}
+
 export default function TodayScreen({
   user,
   onGoToRelations,
 }: TodayScreenProps) {
   const [astro, setAstro] = useState(() => getDailyAstroBackground());
   const [card, setCard] = useState<TarotCardItem>(() => getCardOfTheDay());
-  const [flipped, setFlipped] = useState(false);
+  const [pickedSlot, setPickedSlot] = useState<number | null>(null);
   const [selectedMood, setSelectedMood] = useState<MoodState | null>(null);
   const [storiesOpen, setStoriesOpen] = useState(false);
   const [copiedStory, setCopiedStory] = useState(false);
 
   useEffect(() => {
+    const storageKey = `lunea_daily_pick_${user.id}_${getTodayKey()}`;
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved !== null) {
+        const slot = Number(saved);
+        if (!Number.isNaN(slot)) {
+          setPickedSlot(slot);
+          setCard(pickDailyCardBySlot(slot, user.id));
+        }
+      }
+    } catch {
+      // Игнорируем, если localStorage недоступен
+    }
+
     fetch('/api/daily')
       .then((r) => r.json())
       .then((data) => {
         if (data?.astro) setAstro(data.astro);
-        if (data?.card) setCard(data.card);
       })
       .catch(() => {});
-  }, []);
+  }, [user.id]);
 
   const handleMoodSelect = async (mood: MoodState) => {
     setSelectedMood(mood);
@@ -51,22 +81,30 @@ export default function TodayScreen({
     }).catch(() => {});
   };
 
-  const handleFlipCard = async () => {
-    if (!flipped) {
-      setFlipped(true);
-      await fetch('/api/daily', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: user.id,
-          mood: selectedMood,
-          cardName: card.name,
-          saveCard: true,
-        }),
-      }).catch(() => {});
-    } else {
-      setFlipped(false);
+  const handlePickCard = async (slot: number) => {
+    const chosenCard = pickDailyCardBySlot(slot, user.id);
+    setCard(chosenCard);
+    setPickedSlot(slot);
+
+    try {
+      localStorage.setItem(
+        `lunea_daily_pick_${user.id}_${getTodayKey()}`,
+        String(slot)
+      );
+    } catch {
+      // Игнорируем
     }
+
+    await fetch('/api/daily', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: user.id,
+        mood: selectedMood,
+        cardName: chosenCard.name,
+        saveCard: true,
+      }),
+    }).catch(() => {});
   };
 
   const handleShareStory = async () => {
@@ -88,6 +126,7 @@ export default function TodayScreen({
   };
 
   const name = user.display_name || user.first_name || 'подруга';
+  const isRevealed = pickedSlot !== null;
 
   return (
     <div className="space-y-4">
@@ -132,34 +171,57 @@ export default function TodayScreen({
         </div>
       </section>
 
-      {/* Интерактивная Карта дня */}
+      {/* Интерактивная Карта дня (выбор из 3 закрытых карт) */}
       <section className="lunea-card rounded-2xl p-5 text-center space-y-4">
         <div className="flex items-center justify-between text-xs text-[#9DA3C2]">
           <span>КАРТА ДНЯ</span>
-          <span>{card.arcana}</span>
+          <span>{isRevealed ? card.arcana : 'Выбери 1 из 3'}</span>
         </div>
 
-        <div
-          onClick={handleFlipCard}
-          className="cursor-pointer rounded-2xl p-5 border border-[#E6C27A]/35 bg-gradient-to-b from-[#1A2049] to-[#0E122B] transition-all"
-        >
-          {!flipped ? (
-            <div className="py-6 space-y-2">
-              <div className="text-4xl">🌙</div>
-              <p className="text-base font-semibold text-[#E6C27A]">
-                Нажми, чтобы перевернуть карту
+        {!isRevealed ? (
+          <div className="space-y-4 py-2">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-[#E6C27A]">
+                Прислушайся к себе и выбери карту
               </p>
               <p className="text-xs text-[#9DA3C2]">
-                Твой символ и бережный ориентир на сегодня
+                Нажми на ту, к которой потянуло взгляд
               </p>
             </div>
-          ) : (
-            <div className="text-left space-y-2.5">
+
+            <div className="flex items-center justify-center gap-3 pt-2 pb-1">
+              {THREE_CARDS_FAN.map((item) => (
+                <button
+                  key={item.idx}
+                  type="button"
+                  onClick={() => handlePickCard(item.idx)}
+                  className={`group relative w-24 h-36 rounded-2xl border border-[#E6C27A]/45 bg-gradient-to-b from-[#1E2556] via-[#131738] to-[#0B0D1E] shadow-lg transition-all duration-300 hover:-translate-y-2 hover:border-[#E6C27A] hover:shadow-[#E6C27A]/20 flex flex-col items-center justify-between p-2.5 ${item.rotate}`}
+                >
+                  <div className="w-full h-full rounded-xl border border-[#E6C27A]/25 flex flex-col items-center justify-between py-2">
+                    <span className="text-[10px] text-[#E6C27A]/70 tracking-widest">
+                      ✦
+                    </span>
+                    <span className="text-2xl group-hover:scale-110 transition-transform">
+                      🌙
+                    </span>
+                    <span className="text-[10px] text-[#E6C27A]/80 font-medium">
+                      {item.label}
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="rounded-2xl p-5 border border-[#E6C27A]/35 bg-gradient-to-b from-[#1A2049] to-[#0E122B] text-left space-y-2.5">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-semibold text-[#E6C27A]">
                   ✦ {card.name}
                 </h2>
-                <span className="text-[11px] text-[#9DA3C2]">Скрыть</span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#E6C27A]/15 text-[#E6C27A]">
+                  Карта выбрана
+                </span>
               </div>
               <p className="text-xs text-[#F7F5F0] leading-relaxed">
                 {card.uprightMeaning}
@@ -171,25 +233,16 @@ export default function TodayScreen({
                 <strong>Совет дня:</strong> {card.dailyAdvice}
               </div>
             </div>
-          )}
-        </div>
 
-        <div className="flex gap-2.5">
-          <button
-            type="button"
-            onClick={handleFlipCard}
-            className="flex-1 py-3 rounded-xl lunea-gold-btn text-xs"
-          >
-            {flipped ? 'Перевернуть рубашкой' : 'Открыть карту дня'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setStoriesOpen(true)}
-            className="px-4 py-3 rounded-xl border border-[#E6C27A]/40 text-xs text-[#E6C27A] bg-[#E6C27A]/10"
-          >
-            В Stories ✨
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => setStoriesOpen(true)}
+              className="w-full py-3 rounded-xl lunea-gold-btn text-xs"
+            >
+              Поделиться картой в Stories ✨
+            </button>
+          </>
+        )}
       </section>
 
       {/* Быстрый переход в флагман «Отношения» */}
