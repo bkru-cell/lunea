@@ -9,6 +9,7 @@ interface TarotAstroScreenProps {
   user: UserProfile;
   memory: UserMemory | null;
   onMemoryUpdate: (m: UserMemory) => void;
+  onDiscussInChat: (promptText: string) => void;
 }
 
 interface DrawnCardItem {
@@ -84,6 +85,7 @@ export default function TarotAstroScreen({
   user,
   memory,
   onMemoryUpdate,
+  onDiscussInChat,
 }: TarotAstroScreenProps) {
   const [section, setSection] = useState<'tarot' | 'astro'>('tarot');
 
@@ -421,6 +423,23 @@ export default function TarotAstroScreen({
                 <p className="text-xs text-[#F7F5F0] leading-relaxed whitespace-pre-line">
                   {synthesis}
                 </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cardNames = cards.map((c) => c.position + ': ' + c.name).join(', ');
+                    const msg = [
+                      'Давай обсудим мой расклад Таро «' + spreadTitle + '».',
+                      question.trim() ? 'Мой вопрос: ' + question.trim() : '',
+                      cardNames ? 'Выпавшие карты: ' + cardNames + '.' : '',
+                      'Итог расклада: ' + synthesis,
+                      'Помоги мне глубже понять, как применить этот совет в моей ситуации.',
+                    ].filter(Boolean).join('\n');
+                    onDiscussInChat(msg);
+                  }}
+                  className="w-full mt-2 py-2.5 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
+                >
+                  💬 Обсудить расклад в чате с LUNÉA
+                </button>
               </div>
 
               {cards.map((c, idx) => (
@@ -656,6 +675,21 @@ export default function TarotAstroScreen({
                 <p className="text-xs text-[#F7F5F0] leading-relaxed">
                   {activeChart.short_summary}
                 </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const msg = [
+                      'Давай обсудим натальную карту (' + activeChart.person_name + ').',
+                      'Большая тройка: Солнце — ' + activeChart.sun_sign + ', Луна — ' + activeChart.moon_sign + ', Асцендент — ' + activeChart.ascendant_sign + '.',
+                      'Краткий портрет: ' + activeChart.short_summary,
+                      'Расскажи подробнее, на что важнее всего опереться по этой карте.',
+                    ].filter(Boolean).join('\n');
+                    onDiscussInChat(msg);
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
+                >
+                  💬 Обсудить карту в чате с LUNÉA
+                </button>
               </div>
 
               {/* Свёрнутые плашки по всем 7 темам */}

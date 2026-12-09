@@ -110,6 +110,12 @@ export default function LuneaHomePage() {
   const totalDeepReadings =
     user.free_deep_readings_left + user.paid_deep_readings_left;
 
+  const openChatWithContext = (promptText: string) => {
+    setChatSeedPrompt(promptText);
+    setAdminOpen(false);
+    setActiveTab('companion');
+  };
+
   return (
     <div className="min-h-screen lunea-stars-bg pb-24">
       <header className="sticky top-0 z-20 bg-[#0B0D1E]/90 backdrop-blur-md border-b border-[#E6C27A]/10">
@@ -161,28 +167,25 @@ export default function LuneaHomePage() {
           />
         )}
 
-        {activeTab === 'relations' && (
+        {/* Держим Отношения, Таро/Астро и Чат смонтированными, чтобы фоновая загрузка не сбрасывалась */}
+        <div className={activeTab === 'relations' ? 'block' : 'hidden'}>
           <RelationsScreen
             user={user}
             onUserUpdate={setUser}
             onOpenPaywall={() => setPricingOpen(true)}
-            onDiscussInChat={(promptText) => {
-              setChatSeedPrompt(promptText);
-              setAdminOpen(false);
-              setActiveTab('companion');
-            }}
+            onDiscussInChat={openChatWithContext}
           />
-        )}
+        </div>
 
-        {activeTab === 'tarot' && (
+        <div className={activeTab === 'tarot' ? 'block' : 'hidden'}>
           <TarotAstroScreen
             user={user}
             memory={memory}
             onMemoryUpdate={setMemory}
+            onDiscussInChat={openChatWithContext}
           />
-        )}
+        </div>
 
-        {/* Держим чат всегда смонтированным, чтобы фоновый ответ не пропадал при смене вкладки */}
         <div className={activeTab === 'companion' ? 'block' : 'hidden'}>
           <CompanionScreen
             user={user}

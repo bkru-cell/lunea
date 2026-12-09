@@ -1133,6 +1133,28 @@ export default function RelationsScreen({
             </section>
           )}
 
+          {activePair && !compatLoading && (
+            <button
+              type="button"
+              onClick={() => {
+                const msg = [
+                  'Давай обсудим разбор совместимости: ' + activePair.partner_name + ' (' + activePair.score + '%).',
+                  activePair.analysis?.user_sign && activePair.analysis?.partner_sign
+                    ? 'Знаки: ' + activePair.analysis.user_sign + ' + ' + activePair.analysis.partner_sign + '.'
+                    : '',
+                  activePair.analysis?.short_summary
+                    ? 'Краткий итог: ' + activePair.analysis.short_summary
+                    : '',
+                  'Помоги мне глубже разобраться в этой паре и что здесь самое важное.',
+                ].filter(Boolean).join('\n');
+                onDiscussInChat(msg);
+              }}
+              className="w-full py-3 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
+            >
+              💬 Обсудить эту совместимость в чате с LUNÉA
+            </button>
+          )}
+
           {activeSavedList.length > 0 && (
             <section className="lunea-card rounded-2xl p-4 space-y-2">
               <p className="text-xs font-medium text-[#9DA3C2]">
