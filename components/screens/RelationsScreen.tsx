@@ -130,7 +130,9 @@ export default function RelationsScreen({
 
   // Состояние совместимости: Моя пара / Другая пара
   const [compatMode, setCompatMode] = useState<'self' | 'other'>('self');
-  const [customPairType, setCustomPairType] = useState<'wm' | 'ww' | 'mm'>('wm');
+  const [customPairType, setCustomPairType] = useState<'wm' | 'ww' | 'mm'>(
+    'wm'
+  );
 
   // Поля для «Моя пара»
   const [partnerName, setPartnerName] = useState('');
@@ -138,7 +140,7 @@ export default function RelationsScreen({
   const [partnerBirthTime, setPartnerBirthTime] = useState('');
   const [partnerBirthCity, setPartnerBirthCity] = useState('');
 
-  // Поля для «Другая пара» (Женщина + Мужчина)
+  // Поля для «Другая пара»
   const [womanName, setWomanName] = useState('');
   const [womanBirthDate, setWomanBirthDate] = useState('1999-05-15');
   const [womanBirthTime, setWomanBirthTime] = useState('');
@@ -599,7 +601,6 @@ export default function RelationsScreen({
             </button>
           </section>
 
-          {/* Живой индикатор загрузки скриншотов */}
           {analyzing && (
             <section className="lunea-card rounded-2xl p-5 text-center space-y-3 border border-[#E6C27A]/30">
               <div className="relative w-12 h-12 mx-auto flex items-center justify-center">
@@ -724,7 +725,6 @@ export default function RelationsScreen({
             </section>
           )}
 
-          {/* История прошлых разборов */}
           {history.length > 0 && (
             <section className="lunea-card rounded-2xl p-4 space-y-2.5">
               <p className="text-xs font-semibold text-[#F7F5F0]">
@@ -881,14 +881,42 @@ export default function RelationsScreen({
             ) : (
               <div className="space-y-3">
                 <p className="text-xs text-[#9DA3C2]">
-                  Проверь совместимость любой другой пары — друзей, знакомых или
-                  близких.
+                  Проверь совместимость любой другой пары — в любви, дружбе или
+                  бизнесе.
                 </p>
 
-                {/* Женщина */}
+                <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#0B0D1E] border border-white/10">
+                  {(
+                    [
+                      { key: 'wm', label: '👩 + 👨' },
+                      { key: 'ww', label: '👩 + 👩' },
+                      { key: 'mm', label: '👨 + 👨' },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      disabled={compatLoading}
+                      onClick={() => setCustomPairType(item.key)}
+                      className={`py-1.5 rounded-lg text-xs font-medium transition-all ${
+                        customPairType === item.key
+                          ? 'bg-[#E6C27A]/20 text-[#E6C27A] border border-[#E6C27A]/40'
+                          : 'text-[#9DA3C2]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Первый человек */}
                 <div className="rounded-xl bg-[#0B0D1E]/75 border border-white/10 p-3 space-y-2.5">
                   <p className="text-[11px] font-semibold text-[#D98A9C]">
-                    {customPairType === 'mm' ? '{customPairType === 'ww' ? '👩 Женщина 2' : customPairType === 'mm' ? '👨 Мужчина 2' : '👨 Мужчина'} 1' : customPairType === 'ww' ? '👩 Женщина 1' : '👩 Женщина'}
+                    {customPairType === 'mm'
+                      ? '👨 Мужчина 1'
+                      : customPairType === 'ww'
+                        ? '👩 Женщина 1'
+                        : '👩 Женщина'}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
@@ -901,7 +929,11 @@ export default function RelationsScreen({
                         disabled={compatLoading}
                         value={womanName}
                         onChange={(e) => setWomanName(e.target.value)}
-                        placeholder={customPairType === "mm" ? "Например, Артём" : "Например, Аня"}
+                        placeholder={
+                          customPairType === 'mm'
+                            ? 'Например, Артём'
+                            : 'Например, Аня'
+                        }
                         className="w-full rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-2.5 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
                       />
                     </div>
@@ -939,10 +971,14 @@ export default function RelationsScreen({
                   </div>
                 </div>
 
-                {/* Мужчина */}
+                {/* Второй человек */}
                 <div className="rounded-xl bg-[#0B0D1E]/75 border border-white/10 p-3 space-y-2.5">
                   <p className="text-[11px] font-semibold text-[#E6C27A]">
-                    {customPairType === 'ww' ? '👩 Женщина 2' : customPairType === 'mm' ? '👨 Мужчина 2' : '👨 Мужчина'}
+                    {customPairType === 'ww'
+                      ? '👩 Женщина 2'
+                      : customPairType === 'mm'
+                        ? '👨 Мужчина 2'
+                        : '👨 Мужчина'}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
@@ -955,7 +991,11 @@ export default function RelationsScreen({
                         disabled={compatLoading}
                         value={manName}
                         onChange={(e) => setManName(e.target.value)}
-                        placeholder={customPairType === "ww" ? "Например, Маша" : "Например, Дима"}
+                        placeholder={
+                          customPairType === 'ww'
+                            ? 'Например, Маша'
+                            : 'Например, Дима'
+                        }
                         className="w-full rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-2.5 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
                       />
                     </div>
@@ -1011,7 +1051,6 @@ export default function RelationsScreen({
             </button>
           </form>
 
-          {/* Живой лоадер совместимости */}
           {compatLoading && (
             <section className="lunea-card rounded-2xl p-5 text-center space-y-3 border border-[#E6C27A]/30">
               <div className="relative w-12 h-12 mx-auto flex items-center justify-center">
@@ -1042,7 +1081,6 @@ export default function RelationsScreen({
             </section>
           )}
 
-          {/* Результат совместимости + раскрывающиеся плашки */}
           {activePair && !compatLoading && (
             <section className="space-y-3">
               <div className="lunea-card rounded-2xl p-4 space-y-2.5">
@@ -1132,29 +1170,30 @@ export default function RelationsScreen({
                   </p>
                 </div>
               )}
-            </section>
-          )}
 
-          {activePair && !compatLoading && (
-            <button
-              type="button"
-              onClick={() => {
-                const msg = [
-                  'Давай обсудим разбор совместимости: ' + activePair.partner_name + ' (' + activePair.score + '%).',
-                  activePair.analysis?.user_sign && activePair.analysis?.partner_sign
-                    ? 'Знаки: ' + activePair.analysis.user_sign + ' + ' + activePair.analysis.partner_sign + '.'
-                    : '',
-                  activePair.analysis?.short_summary
-                    ? 'Краткий итог: ' + activePair.analysis.short_summary
-                    : '',
-                  'Помоги мне глубже разобраться в этой паре и что здесь самое важное.',
-                ].filter(Boolean).join('\n');
-                onDiscussInChat(msg);
-              }}
-              className="w-full py-3 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
-            >
-              💬 Обсудить эту совместимость в чате с LUNÉA
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const msg = [
+                    `Давай обсудим разбор совместимости: ${activePair.partner_name} (${activePair.score}%).`,
+                    activePair.analysis?.user_sign &&
+                    activePair.analysis?.partner_sign
+                      ? `Знаки: ${activePair.analysis.user_sign} + ${activePair.analysis.partner_sign}.`
+                      : '',
+                    activePair.analysis?.short_summary
+                      ? `Краткий итог: ${activePair.analysis.short_summary}`
+                      : '',
+                    'Помоги мне глубже разобраться в этой паре и что здесь самое важное.',
+                  ]
+                    .filter(Boolean)
+                    .join('\n');
+                  onDiscussInChat(msg);
+                }}
+                className="w-full py-3 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
+              >
+                💬 Обсудить эту совместимость в чате с LUNÉA
+              </button>
+            </section>
           )}
 
           {activeSavedList.length > 0 && (
