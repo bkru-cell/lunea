@@ -22,6 +22,10 @@ function buildCarefulFallbackAnalysis(userNote: string, displayName: string) {
   };
 }
 
+function cleanBase64(raw: string): string {
+  return raw.replace(/^data:[^;]+;base64,/, '').trim();
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -37,14 +41,19 @@ export async function POST(req: NextRequest) {
 
     const supabase = getSupabaseAdminClient();
     let currentUser: UserProfile | null = user || null;
+    let userMemory: Record<string, any> | null = null;
 
     try {
-      const { data: dbUser } = await supabase
-        .from('users')
-        .select('*')
-        .eq('id', userId)
-        .maybeSingle();
+      const [{ data: dbUser }, { data: dbMem }] = await Promise.all([
+        supabase.from('users').select('*').eq('id', userId).maybeSingle(),
+        supabase
+          .from('user_memory')
+          .select('*')
+          .eq('user_id', userId)
+          .maybeSingle(),
+      ]);
       if (dbUser) currentUser = dbUser;
+      if (dbMem) userMemory = dbMem;
     } catch {
       // Используем переданный профиль в режиме предпросмотра
     }
@@ -70,18 +79,46 @@ export async function POST(req: NextRequest) {
     const displayName =
       currentUser.display_name || currentUser.first_name || 'подруга';
     let analysis = buildCarefulFallbackAnalysis(userNote || '', displayName);
+    let usedAi = false;
 
     const geminiKey = process.env.GEMINI_API_KEY;
     if (geminiKey && base64Data) {
       try {
-        const promptText = `Ты LUNÉA — мудрая, тёплая и бережная подруга с глубоким пониманием психологии отношений. Общайся на «ты», без канцелярита, без фраз «как ИИ», без диагнозов («нарцисс», «абьюзер») и без резких директив («бросай его»).
-Имя девушки: ${displayName}.
-Комментарий к скриншоту: ${userNote || 'не указан'}.
-Верни ТОЛЬКО валидный JSON без markdown-блоков вида:
-{"support":"...","what_is_happening":"...","what_to_notice":"...","replies":{"soft":"...","boundaries":"...","flirt":"..."}}`;
+        const astroText = userMemory?.astro_summary?.summary_text || '';
+        const facts = Array.isArray(userMemory?.facts)
+          ? userMemory.facts.slice(-5).join('; ')
+          : '';
+        const relContext = Array.isArray(userMemory?.relationships_context)
+          ? userMemory.relationships_context
+              .slice(-3)
+              .map((r: any) => (typeof r === 'string' ? r : r?.summary || ''))
+              .filter(Boolean)
+              .join('; ')
+          : '';
+
+        // Трёхслойный промпт: 1) Ядро личности, 2) Динамическая память, 3) Модульный шаблон
+        const promptText = [
+          'СЛОЙ 1 — ЯДРО ЛИЧНОСТИ:',
+          'Ты LUNÉA — мудрая, тёплая и бережная подруга с глубоким пониманием психологии отношений. Общайся на «ты», живым русским языком, без канцелярита, без фраз «как ИИ», без навешивания диагнозов («нарцисс», «абьюзер») и без резких директив («бросай его»).',
+          '',
+          'СЛОЙ 2 — ДИНАМИЧЕСКАЯ ПАМЯТЬ О ПОЛЬЗОВАТЕЛЕ:',
+          `Имя: ${displayName}.`,
+          astroText ? `Астро-профиль: ${astroText}.` : '',
+          relContext ? `Прошлый контекст отношений: ${relContext}.` : '',
+          facts ? `Недавние факты из диалогов: ${facts}.` : '',
+          `Комментарий к этому скриншоту: ${userNote || 'не указан'}.`,
+          '',
+          'СЛОЙ 3 — МОДУЛЬНЫЙ ШАБЛОН (РАЗБОР СКРИНШОТА ПЕРЕПИСКИ):',
+          'Внимательно прочитай текст на прикреплённом скриншоте переписки и верни ТОЛЬКО валидный JSON со строго 4 блоками:',
+          '{"support":"2-3 тёплых предложения поддержки","what_is_happening":"суть происходящего в переписке по фактам и тону, 3-4 предложения","what_to_notice":"главный психологический нюанс и на что обратить внимание, 2-3 предложения","replies":{"soft":"мягкий тёплый вариант ответа","boundaries":"спокойный вариант с личными границами","flirt":"лёгкий игривый вариант ответа"}}',
+        ]
+          .filter(Boolean)
+          .join('\n');
 
         const aiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+            geminiKey
+          )}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -93,12 +130,16 @@ export async function POST(req: NextRequest) {
                     {
                       inlineData: {
                         mimeType: mimeType || 'image/png',
-                        data: base64Data,
+                        data: cleanBase64(String(base64Data)),
                       },
                     },
                   ],
                 },
               ],
+              generationConfig: {
+                temperature: 0.75,
+                responseMimeType: 'application/json',
+              },
             }),
           }
         );
@@ -110,8 +151,16 @@ export async function POST(req: NextRequest) {
           const jsonMatch = rawText.match(/\{[\s\S]*\}/);
           if (jsonMatch) {
             const parsed = JSON.parse(jsonMatch[0]);
-            if (parsed.support && parsed.what_is_happening && parsed.replies) {
+            if (
+              parsed.support &&
+              parsed.what_is_happening &&
+              parsed.what_to_notice &&
+              parsed.replies?.soft &&
+              parsed.replies?.boundaries &&
+              parsed.replies?.flirt
+            ) {
               analysis = parsed;
+              usedAi = true;
             }
           }
         }
@@ -151,15 +200,32 @@ export async function POST(req: NextRequest) {
         user_id: currentUser.id,
         type: 'screenshot',
         user_note: userNote || null,
-        input_payload: { fileName: fileName || 'screenshot.png' },
+        input_payload: { fileName: fileName || 'screenshot.png', usedAi },
         ai_result: analysis,
         is_free_gift: access.source === 'free_gift',
+      });
+
+      const prevRel = Array.isArray(userMemory?.relationships_context)
+        ? userMemory.relationships_context
+        : [];
+      const summaryEntry = `Разбор переписки (${new Date()
+        .toISOString()
+        .slice(0, 10)}): ${analysis.what_is_happening.slice(0, 160)}`;
+
+      await supabase.from('user_memory').upsert({
+        user_id: currentUser.id,
+        astro_summary: userMemory?.astro_summary || {},
+        facts: userMemory?.facts || [],
+        recent_tarot: userMemory?.recent_tarot || [],
+        mood_history: userMemory?.mood_history || [],
+        relationships_context: [...prevRel, summaryEntry].slice(-10),
+        updated_at: new Date().toISOString(),
       });
     } catch {
       // В локальном режиме превью обновляем состояние на клиенте
     }
 
-    return NextResponse.json({ analysis, user: updatedUser });
+    return NextResponse.json({ analysis, user: updatedUser, usedAi });
   } catch (error: unknown) {
     return NextResponse.json(
       {
