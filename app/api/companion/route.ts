@@ -11,50 +11,32 @@ interface ChatMessage {
 export async function GET(req: NextRequest) {
   const userId = req.nextUrl.searchParams.get('userId');
   if (!userId || userId === '00000000-0000-0000-0000-000000000001') {
-    return NextResponse.json({ messages: [] });
+    return NextResponse.json(
+      { messages: [] },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   }
 
   try {
     const supabase = getSupabaseAdminClient();
-    const { data, error } = await supabase
-      .from('readings')
-      .select('id, user_note, ai_result, created_at')
+    const { data } = await supabase
+      .from('user_memory')
+      .select('astro_summary')
       .eq('user_id', userId)
-      .eq('type', 'companion_chat')
-      .order('created_at', { ascending: false })
-      .limit(20);
+      .maybeSingle();
 
-    if (error || !Array.isArray(data)) {
-      return NextResponse.json({ messages: [] });
-    }
+    const saved = data?.astro_summary?._chat_history;
+    const messages: ChatMessage[] = Array.isArray(saved) ? saved : [];
 
-    const chronological = [...data].reverse();
-    const messages: ChatMessage[] = [];
-
-    for (const row of chronological) {
-      if (row.user_note) {
-        messages.push({
-          id: `u-${row.id}`,
-          role: 'user',
-          content: String(row.user_note),
-        });
-      }
-      const replyText =
-        typeof row.ai_result === 'string'
-          ? row.ai_result
-          : row.ai_result?.reply;
-      if (replyText) {
-        messages.push({
-          id: `a-${row.id}`,
-          role: 'assistant',
-          content: String(replyText),
-        });
-      }
-    }
-
-    return NextResponse.json({ messages });
+    return NextResponse.json(
+      { messages },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch {
-    return NextResponse.json({ messages: [] });
+    return NextResponse.json(
+      { messages: [] },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   }
 }
 
@@ -75,46 +57,15 @@ export async function POST(req: NextRequest) {
       Boolean(userId) && userId !== '00000000-0000-0000-0000-000000000001';
 
     let dbMemory: Record<string, any> | null = null;
-    let recentDialogLines: string[] = [];
-
     if (isRealUser) {
       try {
         const supabase = getSupabaseAdminClient();
-        const [{ data: memData }, { data: chatRows }] = await Promise.all([
-          supabase
-            .from('user_memory')
-            .select('*')
-            .eq('user_id', userId)
-            .maybeSingle(),
-          supabase
-            .from('readings')
-            .select('user_note, ai_result, created_at')
-            .eq('user_id', userId)
-            .eq('type', 'companion_chat')
-            .order('created_at', { ascending: false })
-            .limit(6),
-        ]);
-
-        if (memData) dbMemory = memData;
-
-        if (Array.isArray(chatRows) && chatRows.length > 0) {
-          recentDialogLines = [...chatRows]
-            .reverse()
-            .flatMap((row) => {
-              const lines: string[] = [];
-              if (row.user_note) {
-                lines.push(`Пользователь: ${String(row.user_note)}`);
-              }
-              const replyText =
-                typeof row.ai_result === 'string'
-                  ? row.ai_result
-                  : row.ai_result?.reply;
-              if (replyText) {
-                lines.push(`LUNÉA: ${String(replyText)}`);
-              }
-              return lines;
-            });
-        }
+        const { data } = await supabase
+          .from('user_memory')
+          .select('*')
+          .eq('user_id', userId)
+          .maybeSingle();
+        if (data) dbMemory = data;
       } catch {
         // Если БД временно недоступна, используем память из запроса
       }
@@ -123,8 +74,24 @@ export async function POST(req: NextRequest) {
     const safeMemory =
       dbMemory || (memory && typeof memory === 'object' ? memory : {});
 
-    const sunSign = safeMemory?.astro_summary?.sun || '';
-    const astroText = safeMemory?.astro_summary?.summary_text || '';
+    const existingAstro =
+      safeMemory?.astro_summary && typeof safeMemory.astro_summary === 'object'
+        ? safeMemory.astro_summary
+        : {};
+    const prevChatHistory: ChatMessage[] = Array.isArray(
+      existingAstro._chat_history
+    )
+      ? existingAstro._chat_history
+      : [];
+
+    const recentDialogLines = prevChatHistory
+      .slice(-12)
+      .map(
+        (m) => `${m.role === 'user' ? 'Пользователь' : 'LUNÉA'}: ${m.content}`
+      );
+
+    const sunSign = existingAstro.sun || '';
+    const astroText = existingAstro.summary_text || '';
 
     const recentTarotList = Array.isArray(safeMemory?.recent_tarot)
       ? safeMemory.recent_tarot
@@ -197,6 +164,18 @@ export async function POST(req: NextRequest) {
 
     const reply = await generateLuneaGeminiText(prompt, fallbackReply);
 
+    const nowTs = Date.now();
+    const updatedChatHistory: ChatMessage[] = [
+      ...prevChatHistory,
+      { id: `u-${nowTs}`, role: 'user', content: cleanMessage },
+      { id: `a-${nowTs + 1}`, role: 'assistant', content: reply },
+    ].slice(-40);
+
+    const updatedAstroSummary = {
+      ...existingAstro,
+      _chat_history: updatedChatHistory,
+    };
+
     const updatedFacts = [...factsList, cleanMessage.slice(0, 140)].slice(-12);
     const moodHistory = Array.isArray(safeMemory?.mood_history)
       ? safeMemory.mood_history
@@ -210,6 +189,7 @@ export async function POST(req: NextRequest) {
     let savedMemory = {
       ...safeMemory,
       user_id: userId,
+      astro_summary: updatedAstroSummary,
       facts: updatedFacts,
       mood_history: updatedMoodHistory,
       updated_at: new Date().toISOString(),
@@ -219,18 +199,11 @@ export async function POST(req: NextRequest) {
       try {
         const supabase = getSupabaseAdminClient();
 
-        await supabase.from('readings').insert({
-          user_id: userId,
-          type: 'companion_chat',
-          user_note: cleanMessage,
-          ai_result: { reply },
-        });
-
         const { data: upserted } = await supabase
           .from('user_memory')
           .upsert({
             user_id: userId,
-            astro_summary: safeMemory?.astro_summary || {},
+            astro_summary: updatedAstroSummary,
             relationships_context: relationshipsList,
             facts: updatedFacts,
             recent_tarot: recentTarotList,
