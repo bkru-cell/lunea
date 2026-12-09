@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { userId, user, fileName, mimeType, base64Data, userNote } =
+    const { userId, user, fileName, mimeType, base64Data, images, userNote } =
       body || {};
 
     if (!userId && !user) {
@@ -99,6 +99,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Собираем массив картинок (до 5 штук) — поддерживаем и новый массив images, и старый base64Data
+    const imageList: Array<{ mimeType: string; data: string }> = [];
+    if (Array.isArray(images) && images.length > 0) {
+      for (const img of images.slice(0, 5)) {
+        if (img?.base64Data) {
+          imageList.push({
+            mimeType: img.mimeType || 'image/jpeg',
+            data: cleanBase64(String(img.base64Data)),
+          });
+        }
+      }
+    } else if (base64Data) {
+      imageList.push({
+        mimeType: mimeType || 'image/jpeg',
+        data: cleanBase64(String(base64Data)),
+      });
+    }
+
     const displayName =
       currentUser.display_name || currentUser.first_name || 'подруга';
     let analysis = buildCarefulFallbackAnalysis(userNote || '', displayName);
@@ -108,7 +126,7 @@ export async function POST(req: NextRequest) {
     const geminiKey = process.env.GEMINI_API_KEY?.trim();
     if (!geminiKey) {
       aiDebug = 'На Vercel не задан GEMINI_API_KEY';
-    } else if (!base64Data) {
+    } else if (imageList.length === 0) {
       aiDebug = 'Скриншот не передан (работает тестовый режим без фото)';
     } else {
       try {
@@ -133,16 +151,31 @@ export async function POST(req: NextRequest) {
           astroText ? `Астро-профиль: ${astroText}.` : '',
           relContext ? `Прошлый контекст отношений: ${relContext}.` : '',
           facts ? `Недавние факты из диалогов: ${facts}.` : '',
-          `Комментарий девушки к этому скриншоту: ${userNote || 'не указан'}.`,
+          `Комментарий девушки к этой переписке: ${userNote || 'не указан'}.`,
           '',
-          'СЛОЙ 3 — ГЛУБОКИЙ РАЗБОР СКРИНШОТА ПЕРЕПИСКИ:',
-          'Внимательно прочитай КАЖДОЕ сообщение на прикреплённом скриншоте (кто что написал, время, тон, эмодзи, паузы).',
-          'Обязательно опирайся на реальные фразы со скриншота, цитируй ключевые моменты, не пиши общих шаблонов.',
-          'Сделай разбор глубоким и развёрнутым. Верни ТОЛЬКО валидный JSON со строго 4 полями:',
-          '{"support":"3–4 тёплых, живых предложения поддержки с опорой на её чувства в этой конкретной переписке","what_is_happening":"подробный разбор переписки на 5–7 предложений: процитируй конкретные фразы собеседника и девушки со скриншота, разбери скрытую динамику, интонацию, инициативу и почему диалог пошёл именно так","what_to_notice":"3–4 предложения: главный психологический нюанс, точка риска или скрытый сигнал, который легко пропустить на эмоциях","replies":{"soft":"естественный мягкий и тёплый ответ под эту конкретную переписку (1–3 предложения)","boundaries":"спокойный, уверенный ответ с личными границами без агрессии (1–3 предложения)","flirt":"лёгкий игривый ответ, который мягко снимает напряжение (1–2 предложения)"}}',
+          'СЛОЙ 3 — ГЛУБОКИЙ РАЗБОР СКРИНШОТОВ ПЕРЕПИСКИ:',
+          imageList.length > 1
+            ? `Прикреплено ${imageList.length} скриншота(ов) ОДНОЙ переписки в хронологическом порядке (от 1-го к последнему). Прочитай их как единый непрерывный диалог.`
+            : 'Внимательно прочитай КАЖДОЕ сообщение на прикреплённом скриншоте (кто что написал, время, тон, эмодзи, паузы).',
+          'Обязательно опирайся на реальные фразы со скриншотов, цитируй ключевые моменты, не пиши общих шаблонов.',
+          'Заполни все 4 поля JSON развёрнуто:',
+          '- support: 3–4 тёплых предложения поддержки с опорой на её чувства в этой конкретной переписке.',
+          '- what_is_happening: подробный разбор на 5–7 предложений с цитатами конкретных фраз со скриншотов, разбором динамики, интонации и инициативы.',
+          '- what_to_notice: 3–4 предложения — главный психологический нюанс или скрытый сигнал, который легко пропустить на эмоциях.',
+          '- replies: 3 живых варианта ответа под эту конкретную переписку (soft, boundaries, flirt).',
         ]
           .filter(Boolean)
           .join('\n');
+
+        const parts = [
+          { text: promptText },
+          ...imageList.map((img) => ({
+            inlineData: {
+              mimeType: img.mimeType,
+              data: img.data,
+            },
+          })),
+        ];
 
         const aiRes = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(
@@ -152,23 +185,34 @@ export async function POST(req: NextRequest) {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              contents: [
-                {
-                  parts: [
-                    { text: promptText },
-                    {
-                      inlineData: {
-                        mimeType: mimeType || 'image/jpeg',
-                        data: cleanBase64(String(base64Data)),
-                      },
-                    },
-                  ],
-                },
-              ],
+              contents: [{ parts }],
               generationConfig: {
                 temperature: 0.75,
-                maxOutputTokens: 2048,
+                maxOutputTokens: 4096,
                 responseMimeType: 'application/json',
+                responseSchema: {
+                  type: 'OBJECT',
+                  properties: {
+                    support: { type: 'STRING' },
+                    what_is_happening: { type: 'STRING' },
+                    what_to_notice: { type: 'STRING' },
+                    replies: {
+                      type: 'OBJECT',
+                      properties: {
+                        soft: { type: 'STRING' },
+                        boundaries: { type: 'STRING' },
+                        flirt: { type: 'STRING' },
+                      },
+                      required: ['soft', 'boundaries', 'flirt'],
+                    },
+                  },
+                  required: [
+                    'support',
+                    'what_is_happening',
+                    'what_to_notice',
+                    'replies',
+                  ],
+                },
               },
             }),
           }
@@ -176,26 +220,40 @@ export async function POST(req: NextRequest) {
 
         if (aiRes.ok) {
           const aiJson = await aiRes.json();
-          const rawText =
-            aiJson?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          const candidate = aiJson?.candidates?.[0];
+          const resParts = Array.isArray(candidate?.content?.parts)
+            ? candidate.content.parts
+            : [];
+          const rawText = resParts
+            .filter((p: any) => !p?.thought && typeof p?.text === 'string')
+            .map((p: any) => p.text)
+            .join('\n')
+            .trim();
+
           const jsonMatch = rawText.match(/\{[\s\S]*\}/);
           if (jsonMatch) {
-            const parsed = JSON.parse(jsonMatch[0]);
-            if (
-              parsed.support &&
-              parsed.what_is_happening &&
-              parsed.what_to_notice &&
-              parsed.replies?.soft &&
-              parsed.replies?.boundaries &&
-              parsed.replies?.flirt
-            ) {
-              analysis = parsed;
-              usedAi = true;
-            } else {
-              aiDebug = 'Gemini вернул неполный JSON';
+            try {
+              const parsed = JSON.parse(jsonMatch[0]);
+              if (
+                parsed.support &&
+                parsed.what_is_happening &&
+                parsed.what_to_notice &&
+                parsed.replies?.soft &&
+                parsed.replies?.boundaries &&
+                parsed.replies?.flirt
+              ) {
+                analysis = parsed;
+                usedAi = true;
+              } else {
+                aiDebug = 'Gemini вернул неполный JSON';
+              }
+            } catch {
+              aiDebug = `Ошибка парсинга JSON (${candidate?.finishReason || 'unknown'})`;
             }
           } else {
-            aiDebug = 'Gemini не вернул JSON';
+            aiDebug = `Gemini не вернул JSON (finishReason: ${
+              candidate?.finishReason || 'empty'
+            })`;
           }
         } else {
           const errBody = await aiRes.text().catch(() => '');
@@ -240,7 +298,11 @@ export async function POST(req: NextRequest) {
           user_id: currentUser.id,
           type: 'screenshot',
           user_note: userNote || null,
-          input_payload: { fileName: fileName || 'screenshot.jpg', usedAi },
+          input_payload: {
+            fileName: fileName || `${imageList.length}_screenshots.jpg`,
+            count: imageList.length,
+            usedAi,
+          },
           ai_result: analysis,
           is_free_gift: access.source === 'free_gift',
         })

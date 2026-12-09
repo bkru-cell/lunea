@@ -31,10 +31,20 @@ interface HistoryItem {
   created_at: string;
 }
 
+interface UploadedScreenshot {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  base64Data: string;
+  previewUrl: string;
+}
+
+const MAX_SCREENSHOTS = 5;
+
 function compressImageToJpegBase64(
   file: File,
-  maxSide = 1280,
-  quality = 0.78
+  maxSide = 1100,
+  quality = 0.72
 ): Promise<{ base64: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -85,11 +95,8 @@ export default function RelationsScreen({
     'screenshot'
   );
 
-  // Состояние разбора скриншота
-  const [fileName, setFileName] = useState('');
-  const [mimeType, setMimeType] = useState('image/jpeg');
-  const [base64Data, setBase64Data] = useState('');
-  const [previewUrl, setPreviewUrl] = useState('');
+  // Состояние разбора скриншотов (до 5 штук)
+  const [screenshots, setScreenshots] = useState<UploadedScreenshot[]>([]);
   const [userNote, setUserNote] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState<ScreenshotAnalysisResult | null>(null);
@@ -130,9 +137,7 @@ export default function RelationsScreen({
   }, [user.id]);
 
   const handleResetNew = () => {
-    setFileName('');
-    setBase64Data('');
-    setPreviewUrl('');
+    setScreenshots([]);
     setUserNote('');
     setResult(null);
     setActiveNote('');
@@ -140,28 +145,58 @@ export default function RelationsScreen({
     setErrorMsg('');
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
     setErrorMsg('');
     setAiDebug('');
-    setFileName(file.name);
-    setPreviewUrl(URL.createObjectURL(file));
 
-    try {
-      const compressed = await compressImageToJpegBase64(file);
-      setBase64Data(compressed.base64);
-      setMimeType(compressed.mimeType);
-    } catch {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const resStr = String(reader.result || '');
-        const rawBase64 = resStr.includes(',') ? resStr.split(',')[1] : resStr;
-        setBase64Data(rawBase64);
-        setMimeType(file.type || 'image/png');
-      };
-      reader.readAsDataURL(file);
+    const slotsLeft = MAX_SCREENSHOTS - screenshots.length;
+    if (slotsLeft <= 0) {
+      setErrorMsg(`Можно загрузить максимум ${MAX_SCREENSHOTS} скриншотов`);
+      return;
     }
+
+    const toProcess = files.slice(0, slotsLeft);
+    const added: UploadedScreenshot[] = [];
+
+    for (const file of toProcess) {
+      const previewUrl = URL.createObjectURL(file);
+      try {
+        const compressed = await compressImageToJpegBase64(file);
+        added.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          fileName: file.name,
+          mimeType: compressed.mimeType,
+          base64Data: compressed.base64,
+          previewUrl,
+        });
+      } catch {
+        const raw = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const str = String(reader.result || '');
+            resolve(str.includes(',') ? str.split(',')[1] : str);
+          };
+          reader.readAsDataURL(file);
+        });
+        added.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          fileName: file.name,
+          mimeType: file.type || 'image/png',
+          base64Data: raw,
+          previewUrl,
+        });
+      }
+    }
+
+    setScreenshots((prev) => [...prev, ...added].slice(0, MAX_SCREENSHOTS));
+  };
+
+  const handleRemoveScreenshot = (id: string) => {
+    setScreenshots((prev) => prev.filter((item) => item.id !== id));
   };
 
   const handleAnalyzeScreenshot = async () => {
@@ -175,9 +210,11 @@ export default function RelationsScreen({
         body: JSON.stringify({
           userId: user.id,
           user,
-          fileName,
-          mimeType,
-          base64Data,
+          fileName: screenshots[0]?.fileName || '',
+          images: screenshots.map((s) => ({
+            mimeType: s.mimeType,
+            base64Data: s.base64Data,
+          })),
           userNote,
         }),
       });
@@ -189,7 +226,7 @@ export default function RelationsScreen({
       } catch {
         throw new Error(
           res.status === 413
-            ? 'Файл слишком большой — попробуй другой скриншот'
+            ? 'Файлы слишком тяжёлые — попробуй загрузить на 1–2 скриншота меньше'
             : `Ошибка сервера (${res.status}). Попробуй ещё раз.`
         );
       }
@@ -199,7 +236,7 @@ export default function RelationsScreen({
         return;
       }
       if (!res.ok) {
-        throw new Error(data?.error || 'Не удалось разобрать скриншот');
+        throw new Error(data?.error || 'Не удалось разобрать скриншоты');
       }
 
       setResult(data.analysis);
@@ -316,8 +353,8 @@ export default function RelationsScreen({
               <h2 className="text-base font-semibold text-[#F7F5F0]">
                 Разбор переписки за 15 сек
               </h2>
-              <div className="flex items-center gap-2">
-                {(previewUrl || result) && (
+              <div className="flex items-center gap-2 shrink-0">
+                {(screenshots.length > 0 || result) && (
                   <button
                     type="button"
                     onClick={handleResetNew}
@@ -334,36 +371,74 @@ export default function RelationsScreen({
               </div>
             </div>
 
-            <label className="block cursor-pointer rounded-2xl border border-dashed border-[#E6C27A]/40 bg-[#0B0D1E]/70 p-4 text-center hover:border-[#E6C27A]">
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-              {previewUrl ? (
-                <div className="space-y-2">
-                  <img
-                    src={previewUrl}
-                    alt="Скриншот переписки"
-                    className="max-h-44 mx-auto rounded-xl object-contain"
-                  />
-                  <p className="text-[11px] text-[#9DA3C2]">
-                    {fileName} · Нажми, чтобы заменить
-                  </p>
-                </div>
-              ) : (
+            {screenshots.length === 0 ? (
+              <label className="block cursor-pointer rounded-2xl border border-dashed border-[#E6C27A]/40 bg-[#0B0D1E]/70 p-4 text-center hover:border-[#E6C27A]">
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleFilesChange}
+                  className="hidden"
+                />
                 <div className="py-2 space-y-1">
                   <p className="text-2xl">📸</p>
                   <p className="text-xs font-medium text-[#F7F5F0]">
-                    Загрузи скриншот переписки
+                    Загрузи до {MAX_SCREENSHOTS} скриншотов переписки
                   </p>
                   <p className="text-[11px] text-[#9DA3C2]">
-                    PNG, JPG — автосжатие для iPhone и Android
+                    По порядку диалога · списывается как 1 разбор
                   </p>
                 </div>
-              )}
-            </label>
+              </label>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-[#E6C27A]/40 bg-[#0B0D1E]/70 p-3 space-y-2.5">
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {screenshots.map((shot, idx) => (
+                    <div
+                      key={shot.id}
+                      className="relative shrink-0 w-20 h-32 rounded-xl overflow-hidden border border-white/15 bg-black/40"
+                    >
+                      <img
+                        src={shot.previewUrl}
+                        alt={`Скриншот ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute top-1 left-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/75 text-[#E6C27A]">
+                        {idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveScreenshot(shot.id)}
+                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/80 text-white text-[11px] flex items-center justify-center"
+                        title="Удалить"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+
+                  {screenshots.length < MAX_SCREENSHOTS && (
+                    <label className="shrink-0 w-20 h-32 rounded-xl border border-dashed border-[#E6C27A]/40 bg-[#141833]/60 flex flex-col items-center justify-center cursor-pointer text-center px-1 hover:border-[#E6C27A]">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={handleFilesChange}
+                        className="hidden"
+                      />
+                      <span className="text-lg text-[#E6C27A]">+</span>
+                      <span className="text-[10px] text-[#9DA3C2] leading-tight mt-0.5">
+                        Добавить ещё
+                      </span>
+                    </label>
+                  )}
+                </div>
+                <p className="text-[11px] text-[#9DA3C2]">
+                  Загружено: {screenshots.length} из {MAX_SCREENSHOTS} ·
+                  списывается как 1 разбор
+                </p>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs text-[#9DA3C2] mb-1">
@@ -481,7 +556,7 @@ export default function RelationsScreen({
                   onClick={handleResetNew}
                   className="w-full py-2.5 rounded-xl bg-white/5 border border-white/10 text-xs text-[#9DA3C2]"
                 >
-                  + Загрузить новый скриншот
+                  + Загрузить новую переписку
                 </button>
               </div>
             </section>
