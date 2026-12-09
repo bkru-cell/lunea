@@ -100,6 +100,7 @@ export default function TarotAstroScreen({
 
   // Состояние Натальной карты
   const [astroMode, setAstroMode] = useState<'self' | 'other'>('self');
+  const [selfName, setSelfName] = useState(user.display_name || user.first_name || '');
   const [selfBirthDate, setSelfBirthDate] = useState(user.birth_date || '');
   const [selfBirthTime, setSelfBirthTime] = useState(user.birth_time || '');
   const [selfBirthCity, setSelfBirthCity] = useState(user.birth_city || '');
@@ -204,7 +205,7 @@ export default function TarotAstroScreen({
 
     const isSelf = astroMode === 'self';
     const targetName = isSelf
-      ? user.display_name || user.first_name || 'Ты'
+      ? selfName.trim() || user.display_name || user.first_name || 'Ты'
       : otherName.trim();
     const targetDate = isSelf ? selfBirthDate : otherBirthDate;
     const targetTime = isSelf ? selfBirthTime : otherBirthTime;
@@ -513,23 +514,28 @@ export default function TarotAstroScreen({
                 👤 Другой человек
               </button>
             </div>
-
-            {astroMode === 'other' && (
-              <div>
-                <label className="block text-xs text-[#9DA3C2] mb-1">
-                  Имя человека
-                </label>
-                <input
-                  type="text"
-                  required
-                  disabled={natalLoading}
-                  value={otherName}
-                  onChange={(e) => setOtherName(e.target.value)}
-                  placeholder="Например: Артём или Маша"
-                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
-                />
-              </div>
-            )}
+            <div>
+              <label className="block text-xs text-[#9DA3C2] mb-1">
+                {astroMode === 'self' ? 'Твоё имя' : 'Имя человека'}
+              </label>
+              <input
+                type="text"
+                required
+                disabled={natalLoading}
+                value={astroMode === 'self' ? selfName : otherName}
+                onChange={(e) =>
+                  astroMode === 'self'
+                    ? setSelfName(e.target.value)
+                    : setOtherName(e.target.value)
+                }
+                placeholder={
+                  astroMode === 'self'
+                    ? 'Например: Аня'
+                    : 'Например: Артём или Маша'
+                }
+                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+              />
+            </div>
 
             <div>
               <label className="block text-xs text-[#9DA3C2] mb-1">
