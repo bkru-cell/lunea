@@ -15,26 +15,76 @@ export async function POST(req: NextRequest) {
     }
 
     const cleanMessage = String(message).trim();
-    const safeMemory = memory && typeof memory === 'object' ? memory : null;
+    const isRealUser =
+      Boolean(userId) && userId !== '00000000-0000-0000-0000-000000000001';
+
+    let dbMemory: Record<string, any> | null = null;
+    if (isRealUser) {
+      try {
+        const supabase = getSupabaseAdminClient();
+        const { data } = await supabase
+          .from('user_memory')
+          .select('*')
+          .eq('user_id', userId)
+          .maybeSingle();
+        if (data) dbMemory = data;
+      } catch {
+        // Если БД временно недоступна, используем память из запроса
+      }
+    }
+
+    const safeMemory =
+      dbMemory || (memory && typeof memory === 'object' ? memory : {});
 
     const sunSign = safeMemory?.astro_summary?.sun || '';
+    const astroText = safeMemory?.astro_summary?.summary_text || '';
+
     const recentTarotList = Array.isArray(safeMemory?.recent_tarot)
       ? safeMemory.recent_tarot
       : [];
-    const lastCard =
-      recentTarotList.length > 0 ? recentTarotList[0]?.card_name || null : null;
+    const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const recentCards3Days = recentTarotList
+      .filter((c: any) => !c?.date || String(c.date) >= threeDaysAgo)
+      .slice(0, 5)
+      .map((c: any) => c?.card_name)
+      .filter(Boolean);
+    const lastCard = recentCards3Days[0] || recentTarotList[0]?.card_name || null;
+
+    const relationshipsList = Array.isArray(safeMemory?.relationships_context)
+      ? safeMemory.relationships_context
+      : [];
+    const relationshipsContext =
+      relationshipsList.length > 0
+        ? relationshipsList
+            .slice(-5)
+            .map((r: any) =>
+              typeof r === 'string' ? r : r?.summary || r?.name || JSON.stringify(r)
+            )
+            .join('; ')
+        : '';
 
     const factsList = Array.isArray(safeMemory?.facts) ? safeMemory.facts : [];
     const factsContext =
-      factsList.length > 0 ? factsList.slice(-5).join('; ') : 'пока не указаны';
+      factsList.length > 0 ? factsList.slice(-8).join('; ') : 'пока не указаны';
 
     const prompt = [
       'Ты — LUNÉA, тёплый, бережный и глубокий AI-компаньон в Telegram Mini App (психология отношений, мягкая астрология и Таро как инструмент саморефлексии).',
       'Отвечай на русском языке, без канцелярита, 3–5 абзацев, поддерживающе, но честно и практично.',
-      sunSign ? `Знак Солнца пользователя: ${sunSign}.` : '',
-      lastCard ? `Недавняя карта дня: ${lastCard}.` : '',
+      astroText
+        ? `Астро-сводка пользователя: ${astroText}.`
+        : sunSign
+          ? `Знак Солнца пользователя: ${sunSign}.`
+          : '',
+      relationshipsContext
+        ? `Контекст отношений и близких: ${relationshipsContext}.`
+        : '',
+      recentCards3Days.length > 0
+        ? `Вытянутые карты за последние 3 дня: ${recentCards3Days.join(', ')}.`
+        : '',
       moodTag ? `Текущее настроение: ${moodTag}.` : '',
-      `Контекст о пользователе: ${factsContext}.`,
+      `Факты из прошлых диалогов: ${factsContext}.`,
       `Сообщение пользователя: "${cleanMessage}"`,
     ]
       .filter(Boolean)
@@ -54,32 +104,43 @@ export async function POST(req: NextRequest) {
 
     const reply = await generateLuneaGeminiText(prompt, fallbackReply);
 
-    if (userId && userId !== '00000000-0000-0000-0000-000000000001') {
+    const updatedFacts = [...factsList, cleanMessage.slice(0, 140)].slice(-12);
+    const moodHistory = Array.isArray(safeMemory?.mood_history)
+      ? safeMemory.mood_history
+      : [];
+    const updatedMoodHistory = moodTag
+      ? [...moodHistory, { mood: moodTag, at: new Date().toISOString() }].slice(
+          -20
+        )
+      : moodHistory;
+
+    let savedMemory = {
+      ...safeMemory,
+      user_id: userId,
+      facts: updatedFacts,
+      mood_history: updatedMoodHistory,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (isRealUser) {
       try {
         const supabase = getSupabaseAdminClient();
 
-        const updatedFacts = [...factsList, cleanMessage.slice(0, 140)].slice(
-          -12
-        );
-        const moodHistory = Array.isArray(safeMemory?.mood_history)
-          ? safeMemory.mood_history
-          : [];
-        const updatedMoodHistory = moodTag
-          ? [
-              ...moodHistory,
-              { mood: moodTag, at: new Date().toISOString() },
-            ].slice(-20)
-          : moodHistory;
+        const { data: upserted } = await supabase
+          .from('user_memory')
+          .upsert({
+            user_id: userId,
+            astro_summary: safeMemory?.astro_summary || {},
+            relationships_context: relationshipsList,
+            facts: updatedFacts,
+            recent_tarot: recentTarotList,
+            mood_history: updatedMoodHistory,
+            updated_at: new Date().toISOString(),
+          })
+          .select('*')
+          .single();
 
-        await supabase.from('user_memory').upsert({
-          user_id: userId,
-          astro_summary: safeMemory?.astro_summary || {},
-          relationships_context: safeMemory?.relationships_context || [],
-          facts: updatedFacts,
-          recent_tarot: recentTarotList,
-          mood_history: updatedMoodHistory,
-          updated_at: new Date().toISOString(),
-        });
+        if (upserted) savedMemory = upserted;
 
         const { data: userRow } = await supabase
           .from('users')
@@ -104,7 +165,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       reply,
-      updatedFacts: [...factsList, cleanMessage.slice(0, 140)].slice(-12),
+      updatedFacts,
+      memory: savedMemory,
     });
   } catch (error: unknown) {
     return NextResponse.json(
