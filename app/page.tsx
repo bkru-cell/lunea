@@ -182,7 +182,8 @@ export default function LuneaHomePage() {
           />
         )}
 
-        {activeTab === 'companion' && (
+        {/* Держим чат всегда смонтированным, чтобы фоновый ответ не пропадал при смене вкладки */}
+        <div className={activeTab === 'companion' ? 'block' : 'hidden'}>
           <CompanionScreen
             user={user}
             memory={memory}
@@ -190,7 +191,7 @@ export default function LuneaHomePage() {
             initialPrompt={chatSeedPrompt}
             onInitialPromptConsumed={() => setChatSeedPrompt(null)}
           />
-        )}
+        </div>
 
         {activeTab === 'profile' && !adminOpen && (
           <ProfileScreen

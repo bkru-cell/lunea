@@ -32,20 +32,38 @@ export default function CompanionScreen({
       content: `Привет, ${name} 🌙 Я здесь рядом 24/7. Можем спокойно разобрать, что тревожит в отношениях, перепроверить твои догадки или просто поболтать по душам. О чём хочется поговорить сейчас?`,
     },
   ]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const consumedRef = useRef<string | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    fetch(`/api/companion?userId=${encodeURIComponent(user.id)}`)
+    let active = true;
+    fetch(`/api/companion?userId=${encodeURIComponent(user.id)}`, {
+      cache: 'no-store',
+    })
       .then((r) => r.json())
       .then((d) => {
-        if (Array.isArray(d?.messages) && d.messages.length > 0) {
+        if (active && Array.isArray(d?.messages) && d.messages.length > 0) {
           setMessages(d.messages);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setHistoryLoaded(true);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [user.id]);
+
+  useEffect(() => {
+    if (listRef.current) {
+      listRef.current.scrollTop = listRef.current.scrollHeight;
+    }
+  }, [messages, sending]);
 
   const sendMessage = async (textToSend: string) => {
     const clean = textToSend.trim();
@@ -87,12 +105,16 @@ export default function CompanionScreen({
   };
 
   useEffect(() => {
-    if (initialPrompt && consumedRef.current !== initialPrompt) {
+    if (
+      historyLoaded &&
+      initialPrompt &&
+      consumedRef.current !== initialPrompt
+    ) {
       consumedRef.current = initialPrompt;
       onInitialPromptConsumed?.();
       sendMessage(initialPrompt);
     }
-  }, [initialPrompt]);
+  }, [historyLoaded, initialPrompt]);
 
   return (
     <div className="space-y-3">
@@ -132,7 +154,10 @@ export default function CompanionScreen({
         </div>
 
         {/* Лента сообщений */}
-        <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+        <div
+          ref={listRef}
+          className="space-y-2.5 max-h-96 overflow-y-auto pr-1"
+        >
           {messages.map((m) => (
             <div
               key={m.id}
