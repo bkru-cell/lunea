@@ -8,9 +8,9 @@ interface AdminUserRow {
   username?: string | null;
   display_name?: string | null;
   first_name?: string | null;
-  plan_code: string;
-  free_deep_readings_left: number;
-  paid_deep_readings_left: number;
+  plan_code?: string | null;
+  free_deep_readings_left?: number | null;
+  paid_deep_readings_left?: number | null;
   crm_notes?: string | null;
 }
 
@@ -28,16 +28,59 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
   const [broadcastText, setBroadcastText] = useState('');
   const [segment, setSegment] = useState<'all' | 'free' | 'paid'>('all');
   const [statusMsg, setStatusMsg] = useState('');
+  const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
 
-  const loadData = () => {
-    fetch('/api/admin')
-      .then((r) => r.json())
-      .then((d) => {
-        if (d?.stats) setStats(d.stats);
-        if (Array.isArray(d?.users)) setUsers(d.users);
-      })
-      .catch(() => {});
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      let data: any = null;
+
+      const resMain = await fetch('/api/admin', { cache: 'no-store' });
+      if (resMain.ok) {
+        data = await resMain.json();
+      }
+
+      let list: AdminUserRow[] = Array.isArray(data?.users)
+        ? data.users
+        : Array.isArray(data?.clients)
+          ? data.clients
+          : [];
+
+      if (list.length === 0) {
+        const resUsers = await fetch('/api/admin/users', { cache: 'no-store' });
+        if (resUsers.ok) {
+          const usersData = await resUsers.json();
+          if (Array.isArray(usersData?.users)) {
+            list = usersData.users;
+          } else if (Array.isArray(usersData?.clients)) {
+            list = usersData.clients;
+          }
+          if (usersData?.stats) {
+            data = { ...data, stats: usersData.stats };
+          }
+        }
+      }
+
+      setUsers(list);
+
+      if (data?.stats) {
+        setStats(data.stats);
+      } else {
+        const paidCount = list.filter(
+          (u) => u.plan_code && u.plan_code !== 'free'
+        ).length;
+        setStats({
+          totalUsers: list.length,
+          paidUsers: paidCount,
+          totalRevenue: 0,
+        });
+      }
+    } catch {
+      setStatusMsg('Не удалось загрузить список пользователей');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -79,6 +122,8 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
           `Рассылка зафиксирована (получателей: ${data.sentCount || 0})`
         );
         setBroadcastText('');
+      } else {
+        setStatusMsg(data?.error || 'Ошибка отправки рассылки');
       }
     } finally {
       setSending(false);
@@ -174,42 +219,58 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
 
       {/* Карточки пользователей */}
       <section className="lunea-card rounded-2xl p-4 space-y-2.5">
-        <h3 className="text-sm font-semibold text-[#F7F5F0]">
-          Пользователи ({users.length})
-        </h3>
-        {users.length === 0 ? (
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-[#F7F5F0]">
+            Пользователи ({users.length})
+          </h3>
+          <button
+            type="button"
+            onClick={loadData}
+            className="text-[11px] px-2.5 py-1 rounded-lg bg-white/10 text-[#9DA3C2]"
+          >
+            Обновить
+          </button>
+        </div>
+
+        {loading ? (
+          <p className="text-xs text-[#9DA3C2]">Загружаю список...</p>
+        ) : users.length === 0 ? (
           <p className="text-xs text-[#9DA3C2]">
-            Список подгрузится из Supabase после подключения внешнего домена на
-            Vercel.
+            Пользователей пока нет.
           </p>
         ) : (
           <div className="space-y-2">
-            {users.map((u) => (
-              <div
-                key={u.id}
-                className="rounded-xl bg-[#0B0D1E]/80 border border-white/10 p-3 flex items-center justify-between gap-2"
-              >
-                <div>
-                  <p className="text-xs font-medium text-[#F7F5F0]">
-                    {u.display_name || u.first_name || 'Без имени'}{' '}
-                    {u.username ? (
-                      <span className="text-[#9DA3C2]">@{u.username}</span>
-                    ) : null}
-                  </p>
-                  <p className="text-[10px] text-[#9DA3C2]">
-                    Тариф: {u.plan_code.toUpperCase()} · Разборов:{' '}
-                    {u.free_deep_readings_left + u.paid_deep_readings_left}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleGrantCredit(u.id)}
-                  className="text-[11px] px-2.5 py-1.5 rounded-lg bg-[#E6C27A]/15 border border-[#E6C27A]/40 text-[#E6C27A]"
+            {users.map((u) => {
+              const plan = (u.plan_code || 'free').toUpperCase();
+              const readings =
+                (u.free_deep_readings_left || 0) +
+                (u.paid_deep_readings_left || 0);
+              return (
+                <div
+                  key={u.id}
+                  className="rounded-xl bg-[#0B0D1E]/80 border border-white/10 p-3 flex items-center justify-between gap-2"
                 >
-                  +1 разбор
-                </button>
-              </div>
-            ))}
+                  <div>
+                    <p className="text-xs font-medium text-[#F7F5F0]">
+                      {u.display_name || u.first_name || 'Без имени'}{' '}
+                      {u.username ? (
+                        <span className="text-[#9DA3C2]">@{u.username}</span>
+                      ) : null}
+                    </p>
+                    <p className="text-[10px] text-[#9DA3C2]">
+                      Тариф: {plan} · Разборов: {readings}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleGrantCredit(u.id)}
+                    className="text-[11px] px-2.5 py-1.5 rounded-lg bg-[#E6C27A]/15 border border-[#E6C27A]/40 text-[#E6C27A]"
+                  >
+                    +1 разбор
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
