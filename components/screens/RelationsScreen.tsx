@@ -17,6 +17,10 @@ interface SavedPair {
   partner_birth_date: string;
   score: number;
   analysis?: {
+    is_custom_pair?: boolean;
+    person1_name?: string;
+    person1_birth_date?: string;
+    person2_name?: string;
     user_sign?: string;
     partner_sign?: string;
     short_summary?: string;
@@ -52,7 +56,7 @@ const LOADING_STEPS = [
 ];
 
 const COMPAT_LOADING_STEPS = [
-  'Сопоставляю ваши знаки, стихии и даты рождения...',
+  'Сопоставляю знаки, стихии и даты рождения...',
   'Смотрю химию, страсть и эмоциональную близость...',
   'Оцениваю совместимость в семье, быту и бизнесе...',
   'Собираю подробный разбор пары по 6 сферам...',
@@ -124,14 +128,34 @@ export default function RelationsScreen({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Состояние совместимости
+  // Состояние совместимости: Моя пара / Другая пара
+  const [compatMode, setCompatMode] = useState<'self' | 'other'>('self');
+
+  // Поля для «Моя пара»
   const [partnerName, setPartnerName] = useState('');
   const [partnerBirthDate, setPartnerBirthDate] = useState('1997-08-14');
   const [partnerBirthTime, setPartnerBirthTime] = useState('');
   const [partnerBirthCity, setPartnerBirthCity] = useState('');
+
+  // Поля для «Другая пара» (Женщина + Мужчина)
+  const [womanName, setWomanName] = useState('');
+  const [womanBirthDate, setWomanBirthDate] = useState('1999-05-15');
+  const [womanBirthTime, setWomanBirthTime] = useState('');
+  const [womanBirthCity, setWomanBirthCity] = useState('');
+
+  const [manName, setManName] = useState('');
+  const [manBirthDate, setManBirthDate] = useState('1997-08-14');
+  const [manBirthTime, setManBirthTime] = useState('');
+  const [manBirthCity, setManBirthCity] = useState('');
+
   const [compatLoading, setCompatLoading] = useState(false);
   const [compatLoadingStep, setCompatLoadingStep] = useState(0);
-  const [currentPair, setCurrentPair] = useState<SavedPair | null>(null);
+  const [currentSelfPair, setCurrentSelfPair] = useState<SavedPair | null>(
+    null
+  );
+  const [currentOtherPair, setCurrentOtherPair] = useState<SavedPair | null>(
+    null
+  );
   const [pairs, setPairs] = useState<SavedPair[]>([]);
   const [expandedCompatIds, setExpandedCompatIds] = useState<
     Record<string, boolean>
@@ -322,28 +346,68 @@ export default function RelationsScreen({
 
   const handleCheckCompatibility = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!partnerName.trim() || !partnerBirthDate) return;
-    setCompatLoading(true);
     setErrorMsg('');
+
+    const isCustomPair = compatMode === 'other';
+
+    if (isCustomPair) {
+      if (
+        !womanName.trim() ||
+        !womanBirthDate ||
+        !manName.trim() ||
+        !manBirthDate
+      ) {
+        setErrorMsg('Укажи имена и даты рождения обоих людей');
+        return;
+      }
+    } else if (!partnerName.trim() || !partnerBirthDate) {
+      setErrorMsg('Укажи имя и дату рождения партнёра');
+      return;
+    }
+
+    setCompatLoading(true);
     setExpandedCompatIds({});
     try {
+      const payload = isCustomPair
+        ? {
+            userId: user.id,
+            isCustomPair: true,
+            person1Name: womanName.trim(),
+            person1BirthDate: womanBirthDate,
+            person1BirthTime: womanBirthTime,
+            person1BirthCity: womanBirthCity,
+            partnerName: manName.trim(),
+            partnerBirthDate: manBirthDate,
+            partnerBirthTime: manBirthTime,
+            partnerBirthCity: manBirthCity,
+          }
+        : {
+            userId: user.id,
+            isCustomPair: false,
+            userBirthDate: user.birth_date,
+            partnerName: partnerName.trim(),
+            partnerBirthDate,
+            partnerBirthTime,
+            partnerBirthCity,
+          };
+
       const res = await fetch('/api/relations/compatibility', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: user.id,
-          userBirthDate: user.birth_date,
-          partnerName,
-          partnerBirthDate,
-          partnerBirthTime,
-          partnerBirthCity,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Ошибка расчёта');
-      setCurrentPair(data.pair);
+
+      if (isCustomPair) {
+        setCurrentOtherPair(data.pair);
+        setWomanName('');
+        setManName('');
+      } else {
+        setCurrentSelfPair(data.pair);
+        setPartnerName('');
+      }
       setPairs((prev) => [data.pair, ...prev]);
-      setPartnerName('');
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Ошибка совместимости');
     } finally {
@@ -357,6 +421,11 @@ export default function RelationsScreen({
 
   const remainingDeep =
     user.free_deep_readings_left + user.paid_deep_readings_left;
+
+  const selfPairs = pairs.filter((p) => !p.analysis?.is_custom_pair);
+  const otherPairs = pairs.filter((p) => Boolean(p.analysis?.is_custom_pair));
+  const activePair = compatMode === 'self' ? currentSelfPair : currentOtherPair;
+  const activeSavedList = compatMode === 'self' ? selfPairs : otherPairs;
 
   return (
     <div className="space-y-4">
@@ -707,70 +776,222 @@ export default function RelationsScreen({
             onSubmit={handleCheckCompatibility}
             className="lunea-card rounded-2xl p-4 space-y-3"
           >
-            <h2 className="text-base font-semibold text-[#F7F5F0]">
-              Совместимость по датам
-            </h2>
-            <p className="text-xs text-[#9DA3C2]">
-              Разберём любовь, страсть, семью, бизнес и главные триггеры в
-              общении.
-            </p>
-
-            <div>
-              <label className="block text-xs text-[#9DA3C2] mb-1">
-                Имя партнёра / человека
-              </label>
-              <input
-                type="text"
-                required
+            {/* Переключатель: Моя пара / Другая пара */}
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#0B0D1E] border border-white/10">
+              <button
+                type="button"
                 disabled={compatLoading}
-                value={partnerName}
-                onChange={(e) => setPartnerName(e.target.value)}
-                placeholder="Например, Артём"
-                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs text-[#9DA3C2] mb-1">
-                Дата рождения партнёра
-              </label>
-              <input
-                type="date"
-                required
+                onClick={() => {
+                  setCompatMode('self');
+                  setErrorMsg('');
+                  setExpandedCompatIds({});
+                }}
+                className={`py-2 rounded-lg text-xs font-medium transition-all ${
+                  compatMode === 'self'
+                    ? 'bg-[#E6C27A]/20 text-[#E6C27A] border border-[#E6C27A]/40'
+                    : 'text-[#9DA3C2]'
+                }`}
+              >
+                💞 Моя пара
+              </button>
+              <button
+                type="button"
                 disabled={compatLoading}
-                value={partnerBirthDate}
-                onChange={(e) => setPartnerBirthDate(e.target.value)}
-                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
-              />
+                onClick={() => {
+                  setCompatMode('other');
+                  setErrorMsg('');
+                  setExpandedCompatIds({});
+                }}
+                className={`py-2 rounded-lg text-xs font-medium transition-all ${
+                  compatMode === 'other'
+                    ? 'bg-[#E6C27A]/20 text-[#E6C27A] border border-[#E6C27A]/40'
+                    : 'text-[#9DA3C2]'
+                }`}
+              >
+                👥 Другая пара
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-xs text-[#9DA3C2] mb-1">
-                  Время (опц.)
-                </label>
-                <input
-                  type="time"
-                  disabled={compatLoading}
-                  value={partnerBirthTime}
-                  onChange={(e) => setPartnerBirthTime(e.target.value)}
-                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
-                />
+            {compatMode === 'self' ? (
+              <>
+                <p className="text-xs text-[#9DA3C2]">
+                  Разберём любовь, страсть, семью, бизнес и главные триггеры в
+                  общении.
+                </p>
+
+                <div>
+                  <label className="block text-xs text-[#9DA3C2] mb-1">
+                    Имя партнёра / человека
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    disabled={compatLoading}
+                    value={partnerName}
+                    onChange={(e) => setPartnerName(e.target.value)}
+                    placeholder="Например, Артём"
+                    className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs text-[#9DA3C2] mb-1">
+                    Дата рождения партнёра
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    disabled={compatLoading}
+                    value={partnerBirthDate}
+                    onChange={(e) => setPartnerBirthDate(e.target.value)}
+                    className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs text-[#9DA3C2] mb-1">
+                      Время (опц.)
+                    </label>
+                    <input
+                      type="time"
+                      disabled={compatLoading}
+                      value={partnerBirthTime}
+                      onChange={(e) => setPartnerBirthTime(e.target.value)}
+                      className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-[#9DA3C2] mb-1">
+                      Город (опц.)
+                    </label>
+                    <input
+                      type="text"
+                      disabled={compatLoading}
+                      value={partnerBirthCity}
+                      onChange={(e) => setPartnerBirthCity(e.target.value)}
+                      placeholder="Минск"
+                      className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                    />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-xs text-[#9DA3C2]">
+                  Проверь совместимость любой другой пары — друзей, знакомых или
+                  близких.
+                </p>
+
+                {/* Женщина */}
+                <div className="rounded-xl bg-[#0B0D1E]/75 border border-white/10 p-3 space-y-2.5">
+                  <p className="text-[11px] font-semibold text-[#D98A9C]">
+                    👩 Женщина
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-[#9DA3C2] mb-1">
+                        Имя
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        disabled={compatLoading}
+                        value={womanName}
+                        onChange={(e) => setWomanName(e.target.value)}
+                        placeholder="Например, Аня"
+                        className="w-full rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-2.5 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#9DA3C2] mb-1">
+                        Дата рождения
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        disabled={compatLoading}
+                        value={womanBirthDate}
+                        onChange={(e) => setWomanBirthDate(e.target.value)}
+                        className="w-full rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-2.5 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="time"
+                      disabled={compatLoading}
+                      value={womanBirthTime}
+                      onChange={(e) => setWomanBirthTime(e.target.value)}
+                      placeholder="Время (опц.)"
+                      className="w-full rounded-lg bg-[#141833] border border-white/10 px-2.5 py-1.5 text-[11px] text-[#F7F5F0] disabled:opacity-60"
+                    />
+                    <input
+                      type="text"
+                      disabled={compatLoading}
+                      value={womanBirthCity}
+                      onChange={(e) => setWomanBirthCity(e.target.value)}
+                      placeholder="Город (опц.)"
+                      className="w-full rounded-lg bg-[#141833] border border-white/10 px-2.5 py-1.5 text-[11px] text-[#F7F5F0] disabled:opacity-60"
+                    />
+                  </div>
+                </div>
+
+                {/* Мужчина */}
+                <div className="rounded-xl bg-[#0B0D1E]/75 border border-white/10 p-3 space-y-2.5">
+                  <p className="text-[11px] font-semibold text-[#E6C27A]">
+                    👨 Мужчина
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-[#9DA3C2] mb-1">
+                        Имя
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        disabled={compatLoading}
+                        value={manName}
+                        onChange={(e) => setManName(e.target.value)}
+                        placeholder="Например, Дима"
+                        className="w-full rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-2.5 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#9DA3C2] mb-1">
+                        Дата рождения
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        disabled={compatLoading}
+                        value={manBirthDate}
+                        onChange={(e) => setManBirthDate(e.target.value)}
+                        className="w-full rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-2.5 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="time"
+                      disabled={compatLoading}
+                      value={manBirthTime}
+                      onChange={(e) => setManBirthTime(e.target.value)}
+                      placeholder="Время (опц.)"
+                      className="w-full rounded-lg bg-[#141833] border border-white/10 px-2.5 py-1.5 text-[11px] text-[#F7F5F0] disabled:opacity-60"
+                    />
+                    <input
+                      type="text"
+                      disabled={compatLoading}
+                      value={manBirthCity}
+                      onChange={(e) => setManBirthCity(e.target.value)}
+                      placeholder="Город (опц.)"
+                      className="w-full rounded-lg bg-[#141833] border border-white/10 px-2.5 py-1.5 text-[11px] text-[#F7F5F0] disabled:opacity-60"
+                    />
+                  </div>
+                </div>
               </div>
-              <div>
-                <label className="block text-xs text-[#9DA3C2] mb-1">
-                  Город (опц.)
-                </label>
-                <input
-                  type="text"
-                  disabled={compatLoading}
-                  value={partnerBirthCity}
-                  onChange={(e) => setPartnerBirthCity(e.target.value)}
-                  placeholder="Минск"
-                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
-                />
-              </div>
-            </div>
+            )}
 
             <button
               type="submit"
@@ -820,35 +1041,35 @@ export default function RelationsScreen({
           )}
 
           {/* Результат совместимости + раскрывающиеся плашки */}
-          {currentPair && !compatLoading && (
+          {activePair && !compatLoading && (
             <section className="space-y-3">
               <div className="lunea-card rounded-2xl p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-sm font-semibold text-[#F7F5F0]">
-                      {currentPair.partner_name}
+                      {activePair.partner_name}
                     </h3>
                     <p className="text-[11px] text-[#9DA3C2]">
-                      {currentPair.analysis?.user_sign} +{' '}
-                      {currentPair.analysis?.partner_sign}
+                      {activePair.analysis?.user_sign} +{' '}
+                      {activePair.analysis?.partner_sign}
                     </p>
                   </div>
                   <span className="text-base font-bold text-[#E6C27A] px-3 py-1 rounded-xl bg-[#E6C27A]/10 border border-[#E6C27A]/30">
-                    {currentPair.score}%
+                    {activePair.score}%
                   </span>
                 </div>
 
-                {currentPair.analysis?.short_summary && (
+                {activePair.analysis?.short_summary && (
                   <p className="text-xs text-[#F7F5F0] leading-relaxed">
-                    {currentPair.analysis.short_summary}
+                    {activePair.analysis.short_summary}
                   </p>
                 )}
               </div>
 
-              {Array.isArray(currentPair.analysis?.sections) &&
-              currentPair.analysis.sections.length > 0 ? (
+              {Array.isArray(activePair.analysis?.sections) &&
+              activePair.analysis.sections.length > 0 ? (
                 <div className="space-y-2">
-                  {currentPair.analysis.sections.map((sec) => {
+                  {activePair.analysis.sections.map((sec) => {
                     const isOpen = Boolean(expandedCompatIds[sec.id]);
                     return (
                       <div
@@ -897,33 +1118,39 @@ export default function RelationsScreen({
                 <div className="lunea-card rounded-2xl p-4 space-y-2.5">
                   <p className="text-xs text-[#F7F5F0] leading-relaxed">
                     <strong>Притяжение:</strong>{' '}
-                    {currentPair.analysis?.attraction}
+                    {activePair.analysis?.attraction}
                   </p>
                   <p className="text-xs text-[#D98A9C] leading-relaxed">
                     <strong>Триггер в ссорах:</strong>{' '}
-                    {currentPair.analysis?.conflict_trigger}
+                    {activePair.analysis?.conflict_trigger}
                   </p>
                   <p className="text-xs text-[#F5DFB0] leading-relaxed">
                     <strong>Как сближаться:</strong>{' '}
-                    {currentPair.analysis?.closeness_tip}
+                    {activePair.analysis?.closeness_tip}
                   </p>
                 </div>
               )}
             </section>
           )}
 
-          {pairs.length > 0 && (
+          {activeSavedList.length > 0 && (
             <section className="lunea-card rounded-2xl p-4 space-y-2">
               <p className="text-xs font-medium text-[#9DA3C2]">
-                Сохранённые пары
+                {compatMode === 'self'
+                  ? 'Сохранённые пары'
+                  : 'Сохранённые другие пары'}
               </p>
               <div className="space-y-2">
-                {pairs.map((p) => (
+                {activeSavedList.map((p) => (
                   <button
                     key={p.id}
                     type="button"
                     onClick={() => {
-                      setCurrentPair(p);
+                      if (compatMode === 'self') {
+                        setCurrentSelfPair(p);
+                      } else {
+                        setCurrentOtherPair(p);
+                      }
                       setExpandedCompatIds({});
                     }}
                     className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[#0B0D1E]/70 border border-white/10 text-left hover:border-[#E6C27A]/40"
@@ -933,7 +1160,10 @@ export default function RelationsScreen({
                         {p.partner_name}
                       </p>
                       <p className="text-[10px] text-[#9DA3C2]">
-                        {p.partner_birth_date}
+                        {compatMode === 'other' &&
+                        p.analysis?.person1_birth_date
+                          ? `${p.analysis.person1_birth_date} · ${p.partner_birth_date}`
+                          : p.partner_birth_date}
                       </p>
                     </div>
                     <span className="text-xs font-semibold text-[#E6C27A]">
