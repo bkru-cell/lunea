@@ -23,10 +23,17 @@ export default function ProfileScreen({
   const [copiedRef, setCopiedRef] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const facts = Array.isArray(memory?.facts) ? memory.facts : [];
-  const recentTarot = Array.isArray(memory?.recent_tarot)
-    ? memory.recent_tarot
+  const facts: string[] = Array.isArray(memory?.facts)
+    ? memory.facts.filter((item): item is string => typeof item === 'string')
     : [];
+
+  const recentTarot = Array.isArray(memory?.recent_tarot)
+    ? memory.recent_tarot.filter(
+        (item): item is { card_name?: string } =>
+          Boolean(item && typeof item === 'object')
+      )
+    : [];
+
   const refCode = user.referral_code || 'LUNPREVIEW';
   const refLink = `https://t.me/lunea_ai_bot?startapp=${refCode}`;
 
@@ -251,10 +258,10 @@ export default function ProfileScreen({
             <div className="flex flex-wrap gap-1.5">
               {recentTarot.slice(0, 6).map((t, i) => (
                 <span
-                  key={`${t.card_name}-${i}`}
+                  key={`${t.card_name || 'card'}-${i}`}
                   className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#E6C27A]/10 text-[#E6C27A] border border-[#E6C27A]/25"
                 >
-                  {t.card_name}
+                  {t.card_name || 'Карта'}
                 </span>
               ))}
             </div>
