@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { SpreadKey } from '@/app/api/tarot/route';
+import { NatalChartResult } from '@/app/api/astro/natal/route';
 import { UserMemory, UserProfile } from '@/types/lunea';
 
 interface TarotAstroScreenProps {
@@ -72,12 +73,21 @@ const TAROT_LOADING_STEPS = [
   'Собираю цельный ответ и практический ориентир...',
 ];
 
+const NATAL_LOADING_STEPS = [
+  'Строю положение Солнца, Луны и Асцендента...',
+  'Анализирую Венеру, Марс и Меркурий...',
+  'Расшифровываю кармический хвост и узлы...',
+  'Собираю подробный разбор по всем 7 сферам...',
+];
+
 export default function TarotAstroScreen({
   user,
   memory,
   onMemoryUpdate,
 }: TarotAstroScreenProps) {
   const [section, setSection] = useState<'tarot' | 'astro'>('tarot');
+
+  // Состояние Таро
   const [selectedSpread, setSelectedSpread] = useState<SpreadKey>('between_us');
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
@@ -85,6 +95,24 @@ export default function TarotAstroScreen({
   const [spreadTitle, setSpreadTitle] = useState('');
   const [cards, setCards] = useState<DrawnCardItem[]>([]);
   const [synthesis, setSynthesis] = useState('');
+
+  // Состояние Натальной карты
+  const [astroMode, setAstroMode] = useState<'self' | 'other'>('self');
+  const [selfBirthDate, setSelfBirthDate] = useState(user.birth_date || '');
+  const [selfBirthTime, setSelfBirthTime] = useState(user.birth_time || '');
+  const [selfBirthCity, setSelfBirthCity] = useState(user.birth_city || '');
+
+  const [otherName, setOtherName] = useState('');
+  const [otherBirthDate, setOtherBirthDate] = useState('1998-06-15');
+  const [otherBirthTime, setOtherBirthTime] = useState('');
+  const [otherBirthCity, setOtherBirthCity] = useState('');
+
+  const [natalLoading, setNatalLoading] = useState(false);
+  const [natalLoadingStep, setNatalLoadingStep] = useState(0);
+  const [natalError, setNatalError] = useState('');
+  const [selfChart, setSelfChart] = useState<NatalChartResult | null>(null);
+  const [otherChart, setOtherChart] = useState<NatalChartResult | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!loading) {
@@ -97,11 +125,35 @@ export default function TarotAstroScreen({
     return () => clearInterval(timer);
   }, [loading]);
 
+  useEffect(() => {
+    if (!natalLoading) {
+      setNatalLoadingStep(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setNatalLoadingStep((prev) => (prev + 1) % NATAL_LOADING_STEPS.length);
+    }, 3200);
+    return () => clearInterval(timer);
+  }, [natalLoading]);
+
+  // Подгружаем сохранённую натальную карту пользователя
+  useEffect(() => {
+    fetch(`/api/astro/natal?userId=${encodeURIComponent(user.id)}`, {
+      cache: 'no-store',
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.chart) setSelfChart(d.chart);
+      })
+      .catch(() => {});
+  }, [user.id]);
+
   const isCustomSpread = selectedSpread === 'custom_question';
-  const canSubmit = !loading && (!isCustomSpread || question.trim().length > 0);
+  const canSubmitTarot =
+    !loading && (!isCustomSpread || question.trim().length > 0);
 
   const handleDrawSpread = async () => {
-    if (!canSubmit) return;
+    if (!canSubmitTarot) return;
     setLoading(true);
     setCards([]);
     setSynthesis('');
@@ -143,6 +195,66 @@ export default function TarotAstroScreen({
       setLoading(false);
     }
   };
+
+  const handleCalculateNatal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNatalError('');
+
+    const isSelf = astroMode === 'self';
+    const targetName = isSelf
+      ? user.display_name || user.first_name || 'Ты'
+      : otherName.trim();
+    const targetDate = isSelf ? selfBirthDate : otherBirthDate;
+    const targetTime = isSelf ? selfBirthTime : otherBirthTime;
+    const targetCity = isSelf ? selfBirthCity : otherBirthCity;
+
+    if (!isSelf && !targetName) {
+      setNatalError('Укажи имя человека');
+      return;
+    }
+    if (!targetDate) {
+      setNatalError('Укажи дату рождения');
+      return;
+    }
+
+    setNatalLoading(true);
+    setExpandedIds({});
+    try {
+      const res = await fetch('/api/astro/natal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: user.id,
+          isSelf,
+          name: targetName,
+          birthDate: targetDate,
+          birthTime: targetTime,
+          birthCity: targetCity,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Не удалось построить карту');
+      }
+      if (isSelf) {
+        setSelfChart(data.chart);
+      } else {
+        setOtherChart(data.chart);
+      }
+    } catch (err: unknown) {
+      setNatalError(
+        err instanceof Error ? err.message : 'Ошибка расчёта натальной карты'
+      );
+    } finally {
+      setNatalLoading(false);
+    }
+  };
+
+  const toggleSection = (id: string) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const activeChart = astroMode === 'self' ? selfChart : otherChart;
 
   return (
     <div className="space-y-4">
@@ -256,7 +368,7 @@ export default function TarotAstroScreen({
 
             <button
               type="button"
-              disabled={!canSubmit}
+              disabled={!canSubmitTarot}
               onClick={handleDrawSpread}
               className="w-full py-3.5 rounded-2xl lunea-gold-btn text-xs disabled:opacity-50 flex items-center justify-center gap-2"
             >
@@ -344,27 +456,258 @@ export default function TarotAstroScreen({
       )}
 
       {section === 'astro' && (
-        <section className="lunea-card rounded-2xl p-4 space-y-3">
-          <h2 className="text-base font-semibold text-[#F7F5F0]">
-            Твой астро-портрет
-          </h2>
-          <div className="rounded-xl bg-[#0B0D1E]/80 border border-[#E6C27A]/20 p-3.5 space-y-1.5">
-            <p className="text-xs text-[#E6C27A] font-medium">
-              {memory?.astro_summary?.sun ||
-                'Солнечный знак уточняется по дате рождения'}
-            </p>
-            <p className="text-xs text-[#9DA3C2]">
-              Дата рождения: {user.birth_date || 'не указана'}
-              {user.birth_time ? ` · Время: ${user.birth_time}` : ''}
-              {user.birth_city ? ` · Город: ${user.birth_city}` : ''}
-            </p>
-          </div>
-          <p className="text-xs text-[#F7F5F0] leading-relaxed">
-            Твоё Солнце задаёт базовый внутренний стержень, а дата и место
-            рождения помогают LUNÉA учитывать твой ритм в разборах отношений и
-            совместимости.
-          </p>
-        </section>
+        <div className="space-y-4">
+          {/* Переключатель: Моя карта / Другой человек */}
+          <form
+            onSubmit={handleCalculateNatal}
+            className="lunea-card rounded-2xl p-4 space-y-3"
+          >
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#0B0D1E] border border-white/10">
+              <button
+                type="button"
+                disabled={natalLoading}
+                onClick={() => {
+                  setAstroMode('self');
+                  setNatalError('');
+                }}
+                className={`py-2 rounded-lg text-xs font-medium transition-all ${
+                  astroMode === 'self'
+                    ? 'bg-[#E6C27A]/20 text-[#E6C27A] border border-[#E6C27A]/40'
+                    : 'text-[#9DA3C2]'
+                }`}
+              >
+                ✨ Моя карта
+              </button>
+              <button
+                type="button"
+                disabled={natalLoading}
+                onClick={() => {
+                  setAstroMode('other');
+                  setNatalError('');
+                }}
+                className={`py-2 rounded-lg text-xs font-medium transition-all ${
+                  astroMode === 'other'
+                    ? 'bg-[#E6C27A]/20 text-[#E6C27A] border border-[#E6C27A]/40'
+                    : 'text-[#9DA3C2]'
+                }`}
+              >
+                👤 Другой человек
+              </button>
+            </div>
+
+            {astroMode === 'other' && (
+              <div>
+                <label className="block text-xs text-[#9DA3C2] mb-1">
+                  Имя человека
+                </label>
+                <input
+                  type="text"
+                  required
+                  disabled={natalLoading}
+                  value={otherName}
+                  onChange={(e) => setOtherName(e.target.value)}
+                  placeholder="Например: Артём или Маша"
+                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs text-[#9DA3C2] mb-1">
+                Дата рождения
+              </label>
+              <input
+                type="date"
+                required
+                disabled={natalLoading}
+                value={astroMode === 'self' ? selfBirthDate : otherBirthDate}
+                onChange={(e) =>
+                  astroMode === 'self'
+                    ? setSelfBirthDate(e.target.value)
+                    : setOtherBirthDate(e.target.value)
+                }
+                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs text-[#9DA3C2] mb-1">
+                  Точное время (для Асцендента)
+                </label>
+                <input
+                  type="time"
+                  disabled={natalLoading}
+                  value={astroMode === 'self' ? selfBirthTime : otherBirthTime}
+                  onChange={(e) =>
+                    astroMode === 'self'
+                      ? setSelfBirthTime(e.target.value)
+                      : setOtherBirthTime(e.target.value)
+                  }
+                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-[#9DA3C2] mb-1">
+                  Город рождения
+                </label>
+                <input
+                  type="text"
+                  disabled={natalLoading}
+                  value={astroMode === 'self' ? selfBirthCity : otherBirthCity}
+                  onChange={(e) =>
+                    astroMode === 'self'
+                      ? setSelfBirthCity(e.target.value)
+                      : setOtherBirthCity(e.target.value)
+                  }
+                  placeholder="Например: Минск"
+                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+                />
+              </div>
+            </div>
+
+            {natalError && (
+              <p className="text-xs text-[#D98A9C]">{natalError}</p>
+            )}
+
+            <button
+              type="submit"
+              disabled={natalLoading}
+              className="w-full py-3.5 rounded-2xl lunea-gold-btn text-xs disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {natalLoading ? (
+                <>
+                  <span className="w-4 h-4 rounded-full border-2 border-[#0B0D1E]/30 border-t-[#0B0D1E] animate-spin" />
+                  <span>Строю натальную карту...</span>
+                </>
+              ) : activeChart ? (
+                'Пересчитать натальную карту ✨'
+              ) : (
+                'Построить полную натальную карту ✨'
+              )}
+            </button>
+          </form>
+
+          {/* Живой лоадер натальной карты */}
+          {natalLoading && (
+            <section className="lunea-card rounded-2xl p-5 text-center space-y-3 border border-[#E6C27A]/30">
+              <div className="relative w-12 h-12 mx-auto flex items-center justify-center">
+                <div className="absolute inset-0 rounded-full border-2 border-[#E6C27A]/20 border-t-[#E6C27A] animate-spin" />
+                <span className="text-lg">✨</span>
+              </div>
+
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-[#F7F5F0] animate-pulse">
+                  {NATAL_LOADING_STEPS[natalLoadingStep]}
+                </p>
+                <p className="text-[11px] text-[#9DA3C2]">
+                  Глубокий разбор 7 сфер · обычно 10–20 секунд
+                </p>
+              </div>
+
+              <div className="w-full h-1.5 rounded-full bg-[#0B0D1E] overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[#E6C27A] to-[#D98A9C] transition-all duration-700"
+                  style={{
+                    width: `${
+                      ((natalLoadingStep + 1) / NATAL_LOADING_STEPS.length) * 90
+                    }%`,
+                  }}
+                />
+              </div>
+            </section>
+          )}
+
+          {/* Результат натальной карты + свёрнутые плашки */}
+          {activeChart && !natalLoading && (
+            <section className="space-y-3">
+              {/* Шапка с Большой тройкой */}
+              <div className="lunea-card rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-[#F7F5F0]">
+                    Карта: {activeChart.person_name}
+                  </h3>
+                  <span className="text-[10px] text-[#9DA3C2]">
+                    {activeChart.birth_date}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="rounded-xl bg-[#0B0D1E]/85 border border-[#E6C27A]/25 p-2.5 text-center">
+                    <p className="text-[10px] text-[#9DA3C2]">☀️ Солнце</p>
+                    <p className="text-xs font-semibold text-[#E6C27A] mt-0.5">
+                      {activeChart.sun_sign}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#0B0D1E]/85 border border-[#E6C27A]/25 p-2.5 text-center">
+                    <p className="text-[10px] text-[#9DA3C2]">🌙 Луна</p>
+                    <p className="text-xs font-semibold text-[#F7F5F0] mt-0.5">
+                      {activeChart.moon_sign}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-[#0B0D1E]/85 border border-[#E6C27A]/25 p-2.5 text-center">
+                    <p className="text-[10px] text-[#9DA3C2]">⬆️ Асцендент</p>
+                    <p className="text-xs font-semibold text-[#D98A9C] mt-0.5 leading-tight">
+                      {activeChart.ascendant_sign}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-xs text-[#F7F5F0] leading-relaxed">
+                  {activeChart.short_summary}
+                </p>
+              </div>
+
+              {/* Свёрнутые плашки по всем 7 темам */}
+              <div className="space-y-2">
+                {activeChart.sections.map((sec) => {
+                  const isOpen = Boolean(expandedIds[sec.id]);
+                  return (
+                    <div
+                      key={sec.id}
+                      className="lunea-card rounded-2xl overflow-hidden border border-white/10"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleSection(sec.id)}
+                        className="w-full p-4 flex items-center justify-between gap-3 text-left"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <span className="text-lg shrink-0 mt-0.5">
+                            {sec.emoji}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#F7F5F0]">
+                              {sec.title}
+                            </p>
+                            <p className="text-[11px] text-[#9DA3C2] mt-0.5">
+                              {sec.subtitle}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-xs text-[#E6C27A] shrink-0 transition-transform duration-200 ${
+                            isOpen ? 'rotate-180' : ''
+                          }`}
+                        >
+                          ▼
+                        </span>
+                      </button>
+
+                      {isOpen && (
+                        <div className="px-4 pb-4 pt-1 border-t border-white/10">
+                          <p className="text-xs text-[#F7F5F0] leading-relaxed whitespace-pre-line">
+                            {sec.content}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </div>
       )}
     </div>
   );
