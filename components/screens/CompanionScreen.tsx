@@ -91,7 +91,7 @@ export default function CompanionScreen({
             </h2>
             <p className="text-[11px] text-[#9DA3C2]">
               Помнит твой контекст ·{' '}
-              {Array.isArray(memory?.facts) ? memory.facts.length : 0} заметок в
+              {Array.isArray(memory?.facts) ? memory?.facts?.length ?? 0 : 0} заметок в
               памяти
             </p>
           </div>
