@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SpreadKey } from '@/app/api/tarot/route';
 import { UserMemory, UserProfile } from '@/types/lunea';
 
@@ -24,6 +24,7 @@ const SPREADS: Array<{
   title: string;
   subtitle: string;
   countLabel: string;
+  fullWidth?: boolean;
 }> = [
   {
     key: 'between_us',
@@ -49,6 +50,26 @@ const SPREADS: Array<{
     subtitle: 'Короткий фокус на сейчас',
     countLabel: '1 карта',
   },
+  {
+    key: 'custom_question',
+    title: '✨ Свой вопрос',
+    subtitle: 'Любая тема: отношения, работа, выбор, внутреннее состояние',
+    countLabel: '3 карты',
+    fullWidth: true,
+  },
+];
+
+const CUSTOM_QUESTION_EXAMPLES = [
+  'Что сейчас тормозит мой рост в работе и на что опереться?',
+  'Как мне лучше поступить в этой ситуации, чтобы не жалеть?',
+  'На что важно обратить внимание в ближайшие 2 недели?',
+];
+
+const TAROT_LOADING_STEPS = [
+  'Тасую колоду и настраиваюсь на твой запрос...',
+  'Вытягиваю карты по позициям расклада...',
+  'Связываю символы карт с твоим контекстом...',
+  'Собираю цельный ответ и практический ориентир...',
 ];
 
 export default function TarotAstroScreen({
@@ -60,12 +81,30 @@ export default function TarotAstroScreen({
   const [selectedSpread, setSelectedSpread] = useState<SpreadKey>('between_us');
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadingStep, setLoadingStep] = useState(0);
   const [spreadTitle, setSpreadTitle] = useState('');
   const [cards, setCards] = useState<DrawnCardItem[]>([]);
   const [synthesis, setSynthesis] = useState('');
 
+  useEffect(() => {
+    if (!loading) {
+      setLoadingStep(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setLoadingStep((prev) => (prev + 1) % TAROT_LOADING_STEPS.length);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [loading]);
+
+  const isCustomSpread = selectedSpread === 'custom_question';
+  const canSubmit = !loading && (!isCustomSpread || question.trim().length > 0);
+
   const handleDrawSpread = async () => {
+    if (!canSubmit) return;
     setLoading(true);
+    setCards([]);
+    setSynthesis('');
     try {
       const res = await fetch('/api/tarot', {
         method: 'POST',
@@ -141,8 +180,11 @@ export default function TarotAstroScreen({
                   <button
                     key={sp.key}
                     type="button"
+                    disabled={loading}
                     onClick={() => setSelectedSpread(sp.key)}
-                    className={`p-3 rounded-xl border text-left transition-all ${
+                    className={`p-3 rounded-xl border text-left transition-all disabled:opacity-60 ${
+                      sp.fullWidth ? 'col-span-2' : ''
+                    } ${
                       active
                         ? 'bg-[#E6C27A]/15 border-[#E6C27A]'
                         : 'bg-[#0B0D1E]/70 border-white/10'
@@ -152,7 +194,7 @@ export default function TarotAstroScreen({
                       <span className="text-xs font-semibold text-[#F7F5F0]">
                         {sp.title}
                       </span>
-                      <span className="text-[10px] text-[#E6C27A]">
+                      <span className="text-[10px] text-[#E6C27A] shrink-0">
                         {sp.countLabel}
                       </span>
                     </div>
@@ -164,36 +206,107 @@ export default function TarotAstroScreen({
               })}
             </div>
 
+            {isCustomSpread && (
+              <div className="rounded-xl bg-[#0B0D1E]/85 border border-[#E6C27A]/25 p-3 space-y-2">
+                <p className="text-[11px] font-medium text-[#E6C27A]">
+                  💡 Как лучше задать вопрос картам
+                </p>
+                <p className="text-[11px] text-[#9DA3C2] leading-relaxed">
+                  Лучше спрашивать открыто — вместо «да/нет» используй{' '}
+                  <span className="text-[#F7F5F0]">
+                    «что происходит…», «что скрыто…», «как мне лучше поступить…»
+                  </span>
+                  .
+                </p>
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {CUSTOM_QUESTION_EXAMPLES.map((ex) => (
+                    <button
+                      key={ex}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => setQuestion(ex)}
+                      className="text-left text-[10px] px-2.5 py-1 rounded-lg bg-[#141833] border border-white/10 text-[#F5DFB0] hover:border-[#E6C27A]/50"
+                    >
+                      {ex}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div>
               <label className="block text-xs text-[#9DA3C2] mb-1">
-                Твой вопрос картам (необязательно)
+                {isCustomSpread
+                  ? 'Твой вопрос картам (обязательно)'
+                  : 'Твой вопрос картам (необязательно)'}
               </label>
               <input
                 type="text"
+                disabled={loading}
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
-                placeholder="Например: стоит ли первой писать после паузы?"
-                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2.5 text-xs text-[#F7F5F0]"
+                placeholder={
+                  isCustomSpread
+                    ? 'Например: что поможет мне принять верное решение по новой работе?'
+                    : 'Например: стоит ли первой писать после паузы?'
+                }
+                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2.5 text-xs text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A] disabled:opacity-60"
               />
             </div>
 
             <button
               type="button"
-              disabled={loading}
+              disabled={!canSubmit}
               onClick={handleDrawSpread}
-              className="w-full py-3.5 rounded-2xl lunea-gold-btn text-xs disabled:opacity-50"
+              className="w-full py-3.5 rounded-2xl lunea-gold-btn text-xs disabled:opacity-50 flex items-center justify-center gap-2"
             >
-              {loading ? 'Выкладываю карты...' : 'Вытянуть карты ✨'}
+              {loading ? (
+                <>
+                  <span className="w-4 h-4 rounded-full border-2 border-[#0B0D1E]/30 border-t-[#0B0D1E] animate-spin" />
+                  <span>Выкладываю карты...</span>
+                </>
+              ) : (
+                'Вытянуть карты ✨'
+              )}
             </button>
           </section>
 
-          {cards.length > 0 && (
+          {loading && (
+            <section className="lunea-card rounded-2xl p-5 text-center space-y-3 border border-[#E6C27A]/30">
+              <div className="relative w-12 h-12 mx-auto flex items-center justify-center">
+                <div className="absolute inset-0 rounded-full border-2 border-[#E6C27A]/20 border-t-[#E6C27A] animate-spin" />
+                <span className="text-lg">🔮</span>
+              </div>
+
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-[#F7F5F0] animate-pulse">
+                  {TAROT_LOADING_STEPS[loadingStep]}
+                </p>
+                <p className="text-[11px] text-[#9DA3C2]">
+                  Обычно занимает 8–15 секунд · не закрывай экран
+                </p>
+              </div>
+
+              <div className="w-full h-1.5 rounded-full bg-[#0B0D1E] overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[#E6C27A] to-[#D98A9C] transition-all duration-700"
+                  style={{
+                    width: `${
+                      ((loadingStep + 1) / TAROT_LOADING_STEPS.length) * 90
+                    }%`,
+                  }}
+                />
+              </div>
+            </section>
+          )}
+
+          {cards.length > 0 && !loading && (
             <section className="space-y-3">
               <div className="lunea-card rounded-2xl p-4 space-y-2">
                 <h3 className="text-sm font-semibold text-[#E6C27A]">
                   {spreadTitle}
                 </h3>
-                <p className="text-xs text-[#F7F5F0] leading-relaxed">
+                <p className="text-xs text-[#F7F5F0] leading-relaxed whitespace-pre-line">
                   {synthesis}
                 </p>
               </div>
@@ -218,7 +331,10 @@ export default function TarotAstroScreen({
                     {c.meaning}
                   </p>
                   <p className="text-xs text-[#F5DFB0] leading-relaxed">
-                    <strong>В чувствах:</strong> {c.loveHint}
+                    <strong>
+                      {isCustomSpread ? 'В твоём вопросе:' : 'В чувствах:'}
+                    </strong>{' '}
+                    {c.loveHint}
                   </p>
                 </div>
               ))}

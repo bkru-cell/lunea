@@ -6,13 +6,15 @@ export type SpreadKey =
   | 'between_us'
   | 'his_motives'
   | 'choice_ahead'
-  | 'daily_advice';
+  | 'daily_advice'
+  | 'custom_question';
 
 const SPREAD_TITLES: Record<SpreadKey, string> = {
   between_us: 'Что между нами сейчас',
   his_motives: 'Его истинные мотивы и чувства',
   choice_ahead: 'Выбор / что дальше',
   daily_advice: 'Совет дня от карт',
+  custom_question: 'Расклад на твой вопрос',
 };
 
 function pickCards(count: number, seedStr: string) {
@@ -59,6 +61,8 @@ export async function POST(req: NextRequest) {
             'Путь эмоций и риска',
             'Главный ориентир',
           ]
+        : key === 'custom_question'
+        ? ['Суть ситуации сейчас', 'Что скрыто или мешает', 'Главный совет карт']
         : ['Главный ключ дня'];
 
     let drawn = cards.map((c, index) => ({
@@ -98,7 +102,7 @@ export async function POST(req: NextRequest) {
       SPREAD_TITLES[key]
     }» ведущая карта — «${drawn[0].name}». ${drawn[0].loveHint} ${
       cleanQuestion
-        ? `По твоему вопросу («${cleanQuestion}») важнее всего не торопить события и слушать, как откликается твоё тело.`
+        ? `По твоему вопросу («${cleanQuestion}») важнее всего не торопить события и слушать, как откликается твоё состояние.`
         : ''
     }`.trim();
 
@@ -120,7 +124,7 @@ export async function POST(req: NextRequest) {
         const cardsBlock = drawn
           .map(
             (c, i) =>
-              `${i + 1}. Позиция «${c.position}» — карта «${c.name}» (${c.arcana}). Базовый смысл: ${c.meaning}. В любви: ${c.loveHint}.`
+              `${i + 1}. Позиция «${c.position}» — карта «${c.name}» (${c.arcana}). Базовый смысл: ${c.meaning}.`
           )
           .join('\n');
 
@@ -133,13 +137,13 @@ export async function POST(req: NextRequest) {
           relContext ? `Контекст отношений из памяти: ${relContext}.` : '',
           facts ? `Недавние заметки: ${facts}.` : '',
           `Расклад: «${SPREAD_TITLES[key]}».`,
-          `Вопрос девушки: ${cleanQuestion || 'общий запрос на ясность прямо сейчас'}.`,
+          `Вопрос пользователя: ${cleanQuestion || 'общий запрос на ясность прямо сейчас'}.`,
           '',
           'Выпавшие карты:',
           cardsBlock,
           '',
           'Верни ТОЛЬКО валидный JSON:',
-          `- card_interpretations: массив ровно из ${drawn.length} строк — для каждой карты по порядку дай персональную трактовку (2–3 предложения) именно в её позиции и под этот вопрос.`,
+          `- card_interpretations: массив ровно из ${drawn.length} строк — для каждой карты по порядку дай персональную трактовку (2–3 предложения) строго в её позиции и под заданный вопрос (если вопрос про работу, выбор или деньги — трактуй в этой теме, не своди всё к любви).`,
           '- synthesis: цельный, тёплый и глубокий итог расклада (4–6 предложений), который связывает все выпавшие карты между собой и даёт спокойный практический ориентир.',
         ]
           .filter(Boolean)
