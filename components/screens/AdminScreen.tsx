@@ -18,6 +18,16 @@ interface AdminScreenProps {
   onBack: () => void;
 }
 
+function getAdminTelegramId(): number {
+  if (typeof window !== 'undefined') {
+    const tgId = (window as unknown as {
+      Telegram?: { WebApp?: { initDataUnsafe?: { user?: { id?: number } } } };
+    })?.Telegram?.WebApp?.initDataUnsafe?.user?.id;
+    if (tgId) return Number(tgId);
+  }
+  return 685230653;
+}
+
 export default function AdminScreen({ onBack }: AdminScreenProps) {
   const [stats, setStats] = useState({
     totalUsers: 0,
@@ -34,9 +44,12 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
   const loadData = async () => {
     setLoading(true);
     try {
+      const adminId = getAdminTelegramId();
       let data: any = null;
 
-      const resMain = await fetch('/api/admin', { cache: 'no-store' });
+      const resMain = await fetch(`/api/admin?adminTelegramId=${adminId}`, {
+        cache: 'no-store',
+      });
       if (resMain.ok) {
         data = await resMain.json();
       }
@@ -88,17 +101,28 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
   }, []);
 
   const handleGrantCredit = async (targetUserId: string) => {
-    await fetch('/api/admin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'update_user',
-        targetUserId,
-        addCredits: 1,
-      }),
-    }).catch(() => {});
-    setStatusMsg('Начислен +1 глубокий разбор');
-    loadData();
+    setStatusMsg('');
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          adminTelegramId: getAdminTelegramId(),
+          action: 'update_user',
+          targetUserId,
+          addCredits: 1,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setStatusMsg('Начислен +1 глубокий разбор');
+        loadData();
+      } else {
+        setStatusMsg(data?.error || 'Ошибка начисления разбора');
+      }
+    } catch {
+      setStatusMsg('Ошибка сети при начислении');
+    }
   };
 
   const handleSendBroadcast = async (e: React.FormEvent) => {
@@ -111,6 +135,7 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          adminTelegramId: getAdminTelegramId(),
           action: 'send_broadcast',
           segment,
           text: broadcastText,
@@ -119,12 +144,14 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
       const data = await res.json();
       if (res.ok) {
         setStatusMsg(
-          `Рассылка зафиксирована (получателей: ${data.sentCount || 0})`
+          `Рассылка отправлена (получателей: ${data.sentCount || 0})`
         );
         setBroadcastText('');
       } else {
         setStatusMsg(data?.error || 'Ошибка отправки рассылки');
       }
+    } catch {
+      setStatusMsg('Ошибка сети при отправке рассылки');
     } finally {
       setSending(false);
     }
@@ -235,9 +262,7 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
         {loading ? (
           <p className="text-xs text-[#9DA3C2]">Загружаю список...</p>
         ) : users.length === 0 ? (
-          <p className="text-xs text-[#9DA3C2]">
-            Пользователей пока нет.
-          </p>
+          <p className="text-xs text-[#9DA3C2]">Пользователей пока нет.</p>
         ) : (
           <div className="space-y-2">
             {users.map((u) => {
