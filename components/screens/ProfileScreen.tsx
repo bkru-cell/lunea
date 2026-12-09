@@ -24,8 +24,19 @@ export default function ProfileScreen({
   const [busy, setBusy] = useState(false);
 
   const facts: string[] = Array.isArray(memory?.facts)
-    ? memory.facts.filter((item): item is string => typeof item === 'string')
-    : [];
+  ? memory.facts
+      .map((item) => {
+        if (typeof item === 'string') return item;
+        if (item && typeof item === 'object') {
+          const obj = item as Record<string, unknown>;
+          const candidate =
+            obj.fact ?? obj.text ?? obj.content ?? obj.value ?? obj.title;
+          if (typeof candidate === 'string') return candidate;
+        }
+        return '';
+      })
+      .filter((s): s is string => s.trim().length > 0)
+  : [];
 
   const recentTarot = Array.isArray(memory?.recent_tarot)
     ? memory.recent_tarot.filter(
