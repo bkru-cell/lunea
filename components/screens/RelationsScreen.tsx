@@ -23,6 +23,50 @@ interface SavedPair {
   };
 }
 
+function compressImageToJpegBase64(
+  file: File,
+  maxSide = 1280,
+  quality = 0.78
+): Promise<{ base64: string; mimeType: string }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+
+    img.onload = () => {
+      try {
+        let { width, height } = img;
+        if (width > maxSide || height > maxSide) {
+          const scale = maxSide / Math.max(width, height);
+          width = Math.round(width * scale);
+          height = Math.round(height * scale);
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas unavailable');
+
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+        URL.revokeObjectURL(objectUrl);
+        resolve({ base64, mimeType: 'image/jpeg' });
+      } catch (err) {
+        URL.revokeObjectURL(objectUrl);
+        reject(err);
+      }
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Не удалось прочитать изображение'));
+    };
+
+    img.src = objectUrl;
+  });
+}
+
 export default function RelationsScreen({
   user,
   onUserUpdate,
@@ -34,7 +78,7 @@ export default function RelationsScreen({
 
   // Состояние разбора скриншота
   const [fileName, setFileName] = useState('');
-  const [mimeType, setMimeType] = useState('image/png');
+  const [mimeType, setMimeType] = useState('image/jpeg');
   const [base64Data, setBase64Data] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
   const [userNote, setUserNote] = useState('');
@@ -61,20 +105,27 @@ export default function RelationsScreen({
       .catch(() => {});
   }, [user.id]);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setErrorMsg('');
     setFileName(file.name);
-    setMimeType(file.type || 'image/png');
     setPreviewUrl(URL.createObjectURL(file));
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const resStr = String(reader.result || '');
-      const rawBase64 = resStr.includes(',') ? resStr.split(',')[1] : resStr;
-      setBase64Data(rawBase64);
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageToJpegBase64(file);
+      setBase64Data(compressed.base64);
+      setMimeType(compressed.mimeType);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const resStr = String(reader.result || '');
+        const rawBase64 = resStr.includes(',') ? resStr.split(',')[1] : resStr;
+        setBase64Data(rawBase64);
+        setMimeType(file.type || 'image/png');
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleAnalyzeScreenshot = async () => {
@@ -93,13 +144,26 @@ export default function RelationsScreen({
           userNote,
         }),
       });
-      const data = await res.json();
+
+      const rawText = await res.text();
+      let data: any = null;
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        throw new Error(
+          res.status === 413
+            ? 'Файл слишком большой — попробуй другой скриншот'
+            : `Ошибка сервера (${res.status}). Попробуй ещё раз.`
+        );
+      }
+
       if (res.status === 402 || data?.error === 'PAYWALL_REQUIRED') {
         onOpenPaywall();
         return;
       }
-      if (!res.ok)
-        throw new Error(data.error || 'Не удалось разобрать скриншот');
+      if (!res.ok) {
+        throw new Error(data?.error || 'Не удалось разобрать скриншот');
+      }
       setResult(data.analysis);
       if (data.user) onUserUpdate(data.user);
     } catch (err: unknown) {
