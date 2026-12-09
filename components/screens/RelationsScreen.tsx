@@ -41,6 +41,13 @@ interface UploadedScreenshot {
 
 const MAX_SCREENSHOTS = 5;
 
+const LOADING_STEPS = [
+  'Читаю сообщения на скриншотах...',
+  'Анализирую интонацию, паузы и подтекст...',
+  'Сверяю с твоим контекстом и памятью LUNÉA...',
+  'Подбираю 3 бережных варианта ответа...',
+];
+
 function compressImageToJpegBase64(
   file: File,
   maxSide = 1100,
@@ -99,6 +106,7 @@ export default function RelationsScreen({
   const [screenshots, setScreenshots] = useState<UploadedScreenshot[]>([]);
   const [userNote, setUserNote] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
+  const [loadingStep, setLoadingStep] = useState(0);
   const [result, setResult] = useState<ScreenshotAnalysisResult | null>(null);
   const [activeNote, setActiveNote] = useState('');
   const [aiDebug, setAiDebug] = useState('');
@@ -114,6 +122,17 @@ export default function RelationsScreen({
   const [compatLoading, setCompatLoading] = useState(false);
   const [currentPair, setCurrentPair] = useState<SavedPair | null>(null);
   const [pairs, setPairs] = useState<SavedPair[]>([]);
+
+  useEffect(() => {
+    if (!analyzing) {
+      setLoadingStep(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setLoadingStep((prev) => (prev + 1) % LOADING_STEPS.length);
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [analyzing]);
 
   const loadHistory = () => {
     fetch(`/api/relations/screenshot?userId=${encodeURIComponent(user.id)}`, {
@@ -202,6 +221,7 @@ export default function RelationsScreen({
   const handleAnalyzeScreenshot = async () => {
     setErrorMsg('');
     setAiDebug('');
+    setResult(null);
     setAnalyzing(true);
     try {
       const res = await fetch('/api/relations/screenshot', {
@@ -354,7 +374,7 @@ export default function RelationsScreen({
                 Разбор переписки за 15 сек
               </h2>
               <div className="flex items-center gap-2 shrink-0">
-                {(screenshots.length > 0 || result) && (
+                {(screenshots.length > 0 || result) && !analyzing && (
                   <button
                     type="button"
                     onClick={handleResetNew}
@@ -377,6 +397,7 @@ export default function RelationsScreen({
                   type="file"
                   accept="image/*"
                   multiple
+                  disabled={analyzing}
                   onChange={handleFilesChange}
                   className="hidden"
                 />
@@ -406,18 +427,20 @@ export default function RelationsScreen({
                       <span className="absolute top-1 left-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/75 text-[#E6C27A]">
                         {idx + 1}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveScreenshot(shot.id)}
-                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/80 text-white text-[11px] flex items-center justify-center"
-                        title="Удалить"
-                      >
-                        ×
-                      </button>
+                      {!analyzing && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveScreenshot(shot.id)}
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/80 text-white text-[11px] flex items-center justify-center"
+                          title="Удалить"
+                        >
+                          ×
+                        </button>
+                      )}
                     </div>
                   ))}
 
-                  {screenshots.length < MAX_SCREENSHOTS && (
+                  {screenshots.length < MAX_SCREENSHOTS && !analyzing && (
                     <label className="shrink-0 w-20 h-32 rounded-xl border border-dashed border-[#E6C27A]/40 bg-[#141833]/60 flex flex-col items-center justify-center cursor-pointer text-center px-1 hover:border-[#E6C27A]">
                       <input
                         type="file"
@@ -446,10 +469,11 @@ export default function RelationsScreen({
               </label>
               <input
                 type="text"
+                disabled={analyzing}
                 value={userNote}
                 onChange={(e) => setUserNote(e.target.value)}
                 placeholder="Например: общаемся месяц, вчера пропал на 18 часов и ответил сухо"
-                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3.5 py-2.5 text-xs text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
+                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3.5 py-2.5 text-xs text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A] disabled:opacity-60"
               />
             </div>
 
@@ -457,15 +481,48 @@ export default function RelationsScreen({
               type="button"
               disabled={analyzing}
               onClick={handleAnalyzeScreenshot}
-              className="w-full py-3.5 rounded-2xl lunea-gold-btn text-xs disabled:opacity-50"
+              className="w-full py-3.5 rounded-2xl lunea-gold-btn text-xs disabled:opacity-70 flex items-center justify-center gap-2"
             >
-              {analyzing
-                ? 'Бережно разбираю переписку...'
-                : 'Разобрать переписку и дать 3 ответа ✨'}
+              {analyzing ? (
+                <>
+                  <span className="w-4 h-4 rounded-full border-2 border-[#0B0D1E]/30 border-t-[#0B0D1E] animate-spin" />
+                  <span>Разбираю переписку...</span>
+                </>
+              ) : (
+                'Разобрать переписку и дать 3 ответа ✨'
+              )}
             </button>
           </section>
 
-          {result && (
+          {/* Живой индикатор загрузки */}
+          {analyzing && (
+            <section className="lunea-card rounded-2xl p-5 text-center space-y-3 border border-[#E6C27A]/30">
+              <div className="relative w-12 h-12 mx-auto flex items-center justify-center">
+                <div className="absolute inset-0 rounded-full border-2 border-[#E6C27A]/20 border-t-[#E6C27A] animate-spin" />
+                <span className="text-lg">🌙</span>
+              </div>
+
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-[#F7F5F0] animate-pulse">
+                  {LOADING_STEPS[loadingStep]}
+                </p>
+                <p className="text-[11px] text-[#9DA3C2]">
+                  Обычно занимает 10–20 секунд · не закрывай экран
+                </p>
+              </div>
+
+              <div className="w-full h-1.5 rounded-full bg-[#0B0D1E] overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[#E6C27A] to-[#D98A9C] transition-all duration-700"
+                  style={{
+                    width: `${((loadingStep + 1) / LOADING_STEPS.length) * 90}%`,
+                  }}
+                />
+              </div>
+            </section>
+          )}
+
+          {result && !analyzing && (
             <section className="lunea-card rounded-2xl p-4 space-y-3.5">
               <div className="space-y-1">
                 <span className="text-[11px] uppercase tracking-wider text-[#E6C27A]">
