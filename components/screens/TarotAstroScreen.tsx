@@ -89,7 +89,7 @@ export default function TarotAstroScreen({
           date: new Date().toISOString().slice(0, 10),
         }));
         const prevTarot = Array.isArray(memory?.recent_tarot)
-          ? memory.recent_tarot
+          ? memory?.recent_tarot
           : [];
         onMemoryUpdate({
           user_id: user.id,
