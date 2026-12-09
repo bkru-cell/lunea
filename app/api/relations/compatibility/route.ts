@@ -70,6 +70,7 @@ export async function POST(req: NextRequest) {
     const {
       userId,
       isCustomPair = false,
+      pairType = 'wm',
       userBirthDate,
       person1Name,
       person1BirthDate,

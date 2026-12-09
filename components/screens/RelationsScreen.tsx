@@ -130,6 +130,7 @@ export default function RelationsScreen({
 
   // Состояние совместимости: Моя пара / Другая пара
   const [compatMode, setCompatMode] = useState<'self' | 'other'>('self');
+  const [customPairType, setCustomPairType] = useState<'wm' | 'ww' | 'mm'>('wm');
 
   // Поля для «Моя пара»
   const [partnerName, setPartnerName] = useState('');
@@ -372,6 +373,7 @@ export default function RelationsScreen({
         ? {
             userId: user.id,
             isCustomPair: true,
+            pairType: customPairType,
             person1Name: womanName.trim(),
             person1BirthDate: womanBirthDate,
             person1BirthTime: womanBirthTime,
@@ -886,7 +888,7 @@ export default function RelationsScreen({
                 {/* Женщина */}
                 <div className="rounded-xl bg-[#0B0D1E]/75 border border-white/10 p-3 space-y-2.5">
                   <p className="text-[11px] font-semibold text-[#D98A9C]">
-                    👩 Женщина
+                    {customPairType === 'mm' ? '{customPairType === 'ww' ? '👩 Женщина 2' : customPairType === 'mm' ? '👨 Мужчина 2' : '👨 Мужчина'} 1' : customPairType === 'ww' ? '👩 Женщина 1' : '👩 Женщина'}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
@@ -899,7 +901,7 @@ export default function RelationsScreen({
                         disabled={compatLoading}
                         value={womanName}
                         onChange={(e) => setWomanName(e.target.value)}
-                        placeholder="Например, Аня"
+                        placeholder={customPairType === "mm" ? "Например, Артём" : "Например, Аня"}
                         className="w-full rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-2.5 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
                       />
                     </div>
@@ -940,7 +942,7 @@ export default function RelationsScreen({
                 {/* Мужчина */}
                 <div className="rounded-xl bg-[#0B0D1E]/75 border border-white/10 p-3 space-y-2.5">
                   <p className="text-[11px] font-semibold text-[#E6C27A]">
-                    👨 Мужчина
+                    {customPairType === 'ww' ? '👩 Женщина 2' : customPairType === 'mm' ? '👨 Мужчина 2' : '👨 Мужчина'}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
@@ -953,7 +955,7 @@ export default function RelationsScreen({
                         disabled={compatLoading}
                         value={manName}
                         onChange={(e) => setManName(e.target.value)}
-                        placeholder="Например, Дима"
+                        placeholder={customPairType === "ww" ? "Например, Маша" : "Например, Дима"}
                         className="w-full rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-2.5 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
                       />
                     </div>
