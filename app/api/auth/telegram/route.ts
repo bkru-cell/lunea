@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { getSupabaseAdminClient } from '@/lib/supabase';
 
-const SINGLE_ADMIN_TELEGRAM_ID = 685230653;
+const DEFAULT_ADMIN_TELEGRAM_ID = 685230653;
 
 function verifyTelegramWebAppData(initData: string, botToken: string) {
   const params = new URLSearchParams(initData);
@@ -36,27 +36,31 @@ function verifyTelegramWebAppData(initData: string, botToken: string) {
 }
 
 function generateReferralCode(telegramId: number): string {
-  return `LUN${telegramId.toString(36).toUpperCase()}`;
+  const suffix = crypto.randomBytes(2).toString('hex').toUpperCase();
+  return `LUN${telegramId.toString(36).toUpperCase()}${suffix}`;
 }
 
-function checkIsSingleAdmin(
-  telegramId: number,
-  hasRealTelegramInit: boolean
-): boolean {
-  const envAdminId = Number((process.env.ADMIN_TELEGRAM_ID || '').trim());
-  const allowedAdminId = envAdminId > 0 ? envAdminId : SINGLE_ADMIN_TELEGRAM_ID;
+function checkIsAdmin(telegramId: number, hasRealTelegramInit: boolean): boolean {
+  const rawList = (
+    process.env.ADMIN_TELEGRAM_IDS ||
+    process.env.ADMIN_TELEGRAM_ID ||
+    String(DEFAULT_ADMIN_TELEGRAM_ID)
+  )
+    .split(',')
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isFinite(n) && n > 0);
 
-  if (Number(telegramId) === allowedAdminId) {
+  if (rawList.includes(Number(telegramId))) {
     return true;
   }
 
-  // Только для локального превью вне реального Telegram initData
   return !hasRealTelegramInit && Number(telegramId) === 999000111;
 }
 
 function buildFallbackProfile(
   tgUser: { id: number; username?: string; first_name?: string },
-  isAdmin: boolean
+  isAdmin: boolean,
+  dbError?: string
 ) {
   const now = new Date().toISOString();
   return {
@@ -97,6 +101,7 @@ function buildFallbackProfile(
       mood_history: [],
       updated_at: now,
     },
+    ...(dbError ? { db_error: dbError } : {}),
   };
 }
 
@@ -110,31 +115,40 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { initData, startParam: bodyStartParam } = body || {};
+    const { initData, startParam: bodyStartParam, user: directUser } = body || {};
     const botToken = process.env.TELEGRAM_BOT_TOKEN || '';
 
     let refCodeFromStart: string | null = bodyStartParam || null;
 
     if (initData && botToken) {
       const verified = verifyTelegramWebAppData(initData, botToken);
-      if (verified?.user) {
+      if (verified?.user?.id) {
         tgUser = verified.user;
         hasRealTelegramInit = true;
         refCodeFromStart = verified.startParam || refCodeFromStart;
       }
+    } else if (directUser?.id) {
+      tgUser = directUser;
     }
 
-    const isAdmin = checkIsSingleAdmin(Number(tgUser.id), hasRealTelegramInit);
+    const telegramId = Number(tgUser.id);
+    const cleanUsername = tgUser.username
+      ? String(tgUser.username).replace(/^@/, '')
+      : null;
+    const isAdmin = checkIsAdmin(telegramId, hasRealTelegramInit);
+
     const supabase = getSupabaseAdminClient();
 
     const { data: existingUser, error: selectError } = await supabase
       .from('users')
       .select('*')
-      .eq('telegram_id', tgUser.id)
+      .eq('telegram_id', telegramId)
       .maybeSingle();
 
     if (selectError) {
-      return NextResponse.json(buildFallbackProfile(tgUser, isAdmin));
+      return NextResponse.json(
+        buildFallbackProfile(tgUser, isAdmin, selectError.message)
+      );
     }
 
     let user = existingUser;
@@ -153,11 +167,11 @@ export async function POST(req: NextRequest) {
       const { data: createdUser, error: createError } = await supabase
         .from('users')
         .insert({
-          telegram_id: tgUser.id,
-          username: tgUser.username || null,
+          telegram_id: telegramId,
+          username: cleanUsername,
           first_name: tgUser.first_name || null,
           display_name: tgUser.first_name || null,
-          referral_code: generateReferralCode(tgUser.id),
+          referral_code: generateReferralCode(telegramId),
           referred_by: referredByUserId,
           is_admin: isAdmin,
         })
@@ -165,17 +179,35 @@ export async function POST(req: NextRequest) {
         .single();
 
       if (createError) {
-        return NextResponse.json(buildFallbackProfile(tgUser, isAdmin));
+        return NextResponse.json(
+          buildFallbackProfile(tgUser, isAdmin, createError.message)
+        );
       }
       user = createdUser;
 
-      await supabase.from('user_memory').upsert({
-        user_id: user.id,
-      });
+      await supabase
+        .from('user_memory')
+        .upsert({ user_id: user.id }, { onConflict: 'user_id', ignoreDuplicates: true });
     } else {
-      const { data: updatedUser } = await supabase
+      let nextPlanCode = user.plan_code;
+      let nextExpiresAt = user.subscription_expires_at;
+
+      if (
+        nextExpiresAt &&
+        new Date(nextExpiresAt).getTime() <= Date.now() &&
+        nextPlanCode !== 'free'
+      ) {
+        nextPlanCode = 'free';
+        nextExpiresAt = null;
+      }
+
+      const { data: updatedUser, error: updateError } = await supabase
         .from('users')
         .update({
+          username: cleanUsername ?? user.username,
+          first_name: tgUser.first_name ?? user.first_name,
+          plan_code: nextPlanCode,
+          subscription_expires_at: nextExpiresAt,
           last_active_at: new Date().toISOString(),
           is_admin: isAdmin,
         })
@@ -183,7 +215,9 @@ export async function POST(req: NextRequest) {
         .select('*')
         .single();
 
-      if (updatedUser) user = updatedUser;
+      if (!updateError && updatedUser) {
+        user = updatedUser;
+      }
     }
 
     const { data: memory } = await supabase
@@ -193,8 +227,10 @@ export async function POST(req: NextRequest) {
       .maybeSingle();
 
     return NextResponse.json({ user, memory });
-  } catch {
-    const isAdmin = checkIsSingleAdmin(Number(tgUser.id), hasRealTelegramInit);
-    return NextResponse.json(buildFallbackProfile(tgUser, isAdmin));
+  } catch (err: any) {
+    const isAdmin = checkIsAdmin(Number(tgUser.id), hasRealTelegramInit);
+    return NextResponse.json(
+      buildFallbackProfile(tgUser, isAdmin, err?.message || 'Auth route error')
+    );
   }
 }
