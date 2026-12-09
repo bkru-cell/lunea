@@ -427,7 +427,7 @@ export default function RelationsScreen({
                       <span className="absolute top-1 left-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/75 text-[#E6C27A]">
                         {idx + 1}
                       </span>
-                      {!analyzing && (
+                      {!analyzing && !result && (
                         <button
                           type="button"
                           onClick={() => handleRemoveScreenshot(shot.id)}
@@ -440,7 +440,7 @@ export default function RelationsScreen({
                     </div>
                   ))}
 
-                  {screenshots.length < MAX_SCREENSHOTS && !analyzing && (
+                  {screenshots.length < MAX_SCREENSHOTS && !analyzing && !result && (
                     <label className="shrink-0 w-20 h-32 rounded-xl border border-dashed border-[#E6C27A]/40 bg-[#141833]/60 flex flex-col items-center justify-center cursor-pointer text-center px-1 hover:border-[#E6C27A]">
                       <input
                         type="file"
