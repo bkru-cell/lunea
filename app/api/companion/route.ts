@@ -2,6 +2,62 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase';
 import { generateLuneaGeminiText } from '@/lib/gemini';
 
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export async function GET(req: NextRequest) {
+  const userId = req.nextUrl.searchParams.get('userId');
+  if (!userId || userId === '00000000-0000-0000-0000-000000000001') {
+    return NextResponse.json({ messages: [] });
+  }
+
+  try {
+    const supabase = getSupabaseAdminClient();
+    const { data, error } = await supabase
+      .from('readings')
+      .select('id, user_note, ai_result, created_at')
+      .eq('user_id', userId)
+      .eq('type', 'companion_chat')
+      .order('created_at', { ascending: false })
+      .limit(20);
+
+    if (error || !Array.isArray(data)) {
+      return NextResponse.json({ messages: [] });
+    }
+
+    const chronological = [...data].reverse();
+    const messages: ChatMessage[] = [];
+
+    for (const row of chronological) {
+      if (row.user_note) {
+        messages.push({
+          id: `u-${row.id}`,
+          role: 'user',
+          content: String(row.user_note),
+        });
+      }
+      const replyText =
+        typeof row.ai_result === 'string'
+          ? row.ai_result
+          : row.ai_result?.reply;
+      if (replyText) {
+        messages.push({
+          id: `a-${row.id}`,
+          role: 'assistant',
+          content: String(replyText),
+        });
+      }
+    }
+
+    return NextResponse.json({ messages });
+  } catch {
+    return NextResponse.json({ messages: [] });
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -19,15 +75,46 @@ export async function POST(req: NextRequest) {
       Boolean(userId) && userId !== '00000000-0000-0000-0000-000000000001';
 
     let dbMemory: Record<string, any> | null = null;
+    let recentDialogLines: string[] = [];
+
     if (isRealUser) {
       try {
         const supabase = getSupabaseAdminClient();
-        const { data } = await supabase
-          .from('user_memory')
-          .select('*')
-          .eq('user_id', userId)
-          .maybeSingle();
-        if (data) dbMemory = data;
+        const [{ data: memData }, { data: chatRows }] = await Promise.all([
+          supabase
+            .from('user_memory')
+            .select('*')
+            .eq('user_id', userId)
+            .maybeSingle(),
+          supabase
+            .from('readings')
+            .select('user_note, ai_result, created_at')
+            .eq('user_id', userId)
+            .eq('type', 'companion_chat')
+            .order('created_at', { ascending: false })
+            .limit(6),
+        ]);
+
+        if (memData) dbMemory = memData;
+
+        if (Array.isArray(chatRows) && chatRows.length > 0) {
+          recentDialogLines = [...chatRows]
+            .reverse()
+            .flatMap((row) => {
+              const lines: string[] = [];
+              if (row.user_note) {
+                lines.push(`Пользователь: ${String(row.user_note)}`);
+              }
+              const replyText =
+                typeof row.ai_result === 'string'
+                  ? row.ai_result
+                  : row.ai_result?.reply;
+              if (replyText) {
+                lines.push(`LUNÉA: ${String(replyText)}`);
+              }
+              return lines;
+            });
+        }
       } catch {
         // Если БД временно недоступна, используем память из запроса
       }
@@ -50,7 +137,8 @@ export async function POST(req: NextRequest) {
       .slice(0, 5)
       .map((c: any) => c?.card_name)
       .filter(Boolean);
-    const lastCard = recentCards3Days[0] || recentTarotList[0]?.card_name || null;
+    const lastCard =
+      recentCards3Days[0] || recentTarotList[0]?.card_name || null;
 
     const relationshipsList = Array.isArray(safeMemory?.relationships_context)
       ? safeMemory.relationships_context
@@ -60,7 +148,9 @@ export async function POST(req: NextRequest) {
         ? relationshipsList
             .slice(-5)
             .map((r: any) =>
-              typeof r === 'string' ? r : r?.summary || r?.name || JSON.stringify(r)
+              typeof r === 'string'
+                ? r
+                : r?.summary || r?.name || JSON.stringify(r)
             )
             .join('; ')
         : '';
@@ -71,7 +161,7 @@ export async function POST(req: NextRequest) {
 
     const prompt = [
       'Ты — LUNÉA, тёплый, бережный и глубокий AI-компаньон в Telegram Mini App (психология отношений, мягкая астрология и Таро как инструмент саморефлексии).',
-      'Отвечай на русском языке, без канцелярита, 3–5 абзацев, поддерживающе, но честно и практично.',
+      'Отвечай на русском языке на «ты», без канцелярита, 2–4 абзаца, поддерживающе, но честно и практично. Не повторяй приветствие, если диалог уже идёт.',
       astroText
         ? `Астро-сводка пользователя: ${astroText}.`
         : sunSign
@@ -85,10 +175,13 @@ export async function POST(req: NextRequest) {
         : '',
       moodTag ? `Текущее настроение: ${moodTag}.` : '',
       `Факты из прошлых диалогов: ${factsContext}.`,
-      `Сообщение пользователя: "${cleanMessage}"`,
+      recentDialogLines.length > 0
+        ? `Последние сообщения текущего диалога:\n${recentDialogLines.join('\n')}`
+        : '',
+      `Новое сообщение пользователя: "${cleanMessage}"`,
     ]
       .filter(Boolean)
-      .join('\n');
+      .join('\n\n');
 
     const fallbackReply = [
       `Я рядом и слышу тебя${
@@ -125,6 +218,13 @@ export async function POST(req: NextRequest) {
     if (isRealUser) {
       try {
         const supabase = getSupabaseAdminClient();
+
+        await supabase.from('readings').insert({
+          user_id: userId,
+          type: 'companion_chat',
+          user_note: cleanMessage,
+          ai_result: { reply },
+        });
 
         const { data: upserted } = await supabase
           .from('user_memory')
