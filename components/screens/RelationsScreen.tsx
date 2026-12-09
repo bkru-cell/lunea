@@ -1,0 +1,476 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { ScreenshotAnalysisResult, UserProfile } from '@/types/lunea';
+
+interface RelationsScreenProps {
+  user: UserProfile;
+  onUserUpdate: (u: UserProfile) => void;
+  onOpenPaywall: () => void;
+}
+
+interface SavedPair {
+  id: string;
+  partner_name: string;
+  partner_birth_date: string;
+  score: number;
+  analysis?: {
+    user_sign?: string;
+    partner_sign?: string;
+    attraction?: string;
+    conflict_trigger?: string;
+    closeness_tip?: string;
+  };
+}
+
+export default function RelationsScreen({
+  user,
+  onUserUpdate,
+  onOpenPaywall,
+}: RelationsScreenProps) {
+  const [subTab, setSubTab] = useState<'screenshot' | 'compatibility'>(
+    'screenshot'
+  );
+
+  // Состояние разбора скриншота
+  const [fileName, setFileName] = useState('');
+  const [mimeType, setMimeType] = useState('image/png');
+  const [base64Data, setBase64Data] = useState('');
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [userNote, setUserNote] = useState('');
+  const [analyzing, setAnalyzing] = useState(false);
+  const [result, setResult] = useState<ScreenshotAnalysisResult | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  // Состояние совместимости
+  const [partnerName, setPartnerName] = useState('');
+  const [partnerBirthDate, setPartnerBirthDate] = useState('1997-08-14');
+  const [partnerBirthTime, setPartnerBirthTime] = useState('');
+  const [partnerBirthCity, setPartnerBirthCity] = useState('');
+  const [compatLoading, setCompatLoading] = useState(false);
+  const [currentPair, setCurrentPair] = useState<SavedPair | null>(null);
+  const [pairs, setPairs] = useState<SavedPair[]>([]);
+
+  useEffect(() => {
+    fetch(`/api/relations/compatibility?userId=${encodeURIComponent(user.id)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.pairs)) setPairs(d.pairs);
+      })
+      .catch(() => {});
+  }, [user.id]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFileName(file.name);
+    setMimeType(file.type || 'image/png');
+    setPreviewUrl(URL.createObjectURL(file));
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const resStr = String(reader.result || '');
+      const rawBase64 = resStr.includes(',') ? resStr.split(',')[1] : resStr;
+      setBase64Data(rawBase64);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAnalyzeScreenshot = async () => {
+    setErrorMsg('');
+    setAnalyzing(true);
+    try {
+      const res = await fetch('/api/relations/screenshot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: user.id,
+          user,
+          fileName,
+          mimeType,
+          base64Data,
+          userNote,
+        }),
+      });
+      const data = await res.json();
+      if (res.status === 402 || data?.error === 'PAYWALL_REQUIRED') {
+        onOpenPaywall();
+        return;
+      }
+      if (!res.ok)
+        throw new Error(data.error || 'Не удалось разобрать скриншот');
+      setResult(data.analysis);
+      if (data.user) onUserUpdate(data.user);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Ошибка разбора');
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const handleCopyReply = async (key: string, text: string) => {
+    await navigator.clipboard?.writeText(text).catch(() => {});
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 1800);
+  };
+
+  const handleCheckCompatibility = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!partnerName.trim() || !partnerBirthDate) return;
+    setCompatLoading(true);
+    setErrorMsg('');
+    try {
+      const res = await fetch('/api/relations/compatibility', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: user.id,
+          userBirthDate: user.birth_date,
+          partnerName,
+          partnerBirthDate,
+          partnerBirthTime,
+          partnerBirthCity,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Ошибка расчёта');
+      setCurrentPair(data.pair);
+      setPairs((prev) => [data.pair, ...prev]);
+      setPartnerName('');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Ошибка совместимости');
+    } finally {
+      setCompatLoading(false);
+    }
+  };
+
+  const remainingDeep =
+    user.free_deep_readings_left + user.paid_deep_readings_left;
+
+  return (
+    <div className="space-y-4">
+      {/* Переключатель вкладок внутри «Отношения» */}
+      <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#141833] border border-[#E6C27A]/15">
+        <button
+          type="button"
+          onClick={() => setSubTab('screenshot')}
+          className={`py-2.5 rounded-xl text-xs font-medium transition-all ${
+            subTab === 'screenshot'
+              ? 'lunea-gold-btn'
+              : 'text-[#9DA3C2] hover:text-[#F7F5F0]'
+          }`}
+        >
+          💬 Разбор скриншота
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('compatibility')}
+          className={`py-2.5 rounded-xl text-xs font-medium transition-all ${
+            subTab === 'compatibility'
+              ? 'lunea-gold-btn'
+              : 'text-[#9DA3C2] hover:text-[#F7F5F0]'
+          }`}
+        >
+          💞 Совместимость
+        </button>
+      </div>
+
+      {errorMsg && (
+        <div className="rounded-xl px-3.5 py-2.5 text-xs text-[#D98A9C] bg-[#D98A9C]/10 border border-[#D98A9C]/30">
+          {errorMsg}
+        </div>
+      )}
+
+      {subTab === 'screenshot' && (
+        <div className="space-y-4">
+          <section className="lunea-card rounded-2xl p-4 space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-[#F7F5F0]">
+                Разбор переписки за 15 сек
+              </h2>
+              <span className="text-[11px] text-[#E6C27A]">
+                {user.plan_code === 'free'
+                  ? `Доступно: ${remainingDeep}`
+                  : 'Безлимит'}
+              </span>
+            </div>
+
+            <label className="block cursor-pointer rounded-2xl border border-dashed border-[#E6C27A]/40 bg-[#0B0D1E]/70 p-4 text-center hover:border-[#E6C27A]">
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+              {previewUrl ? (
+                <div className="space-y-2">
+                  <img
+                    src={previewUrl}
+                    alt="Скриншот переписки"
+                    className="max-h-44 mx-auto rounded-xl object-contain"
+                  />
+                  <p className="text-[11px] text-[#9DA3C2]">
+                    {fileName} · Нажми, чтобы заменить
+                  </p>
+                </div>
+              ) : (
+                <div className="py-2 space-y-1">
+                  <p className="text-2xl">📸</p>
+                  <p className="text-xs font-medium text-[#F7F5F0]">
+                    Загрузи скриншот переписки
+                  </p>
+                  <p className="text-[11px] text-[#9DA3C2]">
+                    PNG, JPG — можно и без фото на тесте
+                  </p>
+                </div>
+              )}
+            </label>
+
+            <div>
+              <label className="block text-xs text-[#9DA3C2] mb-1">
+                1 строчка контекста (кто он и что сейчас происходит)
+              </label>
+              <input
+                type="text"
+                value={userNote}
+                onChange={(e) => setUserNote(e.target.value)}
+                placeholder="Например: общаемся месяц, вчера пропал на 18 часов и ответил сухо"
+                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3.5 py-2.5 text-xs text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={analyzing}
+              onClick={handleAnalyzeScreenshot}
+              className="w-full py-3.5 rounded-2xl lunea-gold-btn text-xs disabled:opacity-50"
+            >
+              {analyzing
+                ? 'Бережно разбираю переписку...'
+                : 'Разобрать переписку и дать 3 ответа ✨'}
+            </button>
+          </section>
+
+          {result && (
+            <section className="lunea-card rounded-2xl p-4 space-y-3.5">
+              <div className="space-y-1">
+                <span className="text-[11px] uppercase tracking-wider text-[#E6C27A]">
+                  1. Поддержка
+                </span>
+                <p className="text-xs text-[#F7F5F0] leading-relaxed">
+                  {result.support}
+                </p>
+              </div>
+
+              <div className="space-y-1 pt-2 border-t border-white/10">
+                <span className="text-[11px] uppercase tracking-wider text-[#E6C27A]">
+                  2. Что происходит на самом деле
+                </span>
+                <p className="text-xs text-[#9DA3C2] leading-relaxed">
+                  {result.what_is_happening}
+                </p>
+              </div>
+
+              <div className="space-y-1 pt-2 border-t border-white/10">
+                <span className="text-[11px] uppercase tracking-wider text-[#D98A9C]">
+                  3. На что обратить внимание
+                </span>
+                <p className="text-xs text-[#F5DFB0] leading-relaxed">
+                  {result.what_to_notice}
+                </p>
+              </div>
+
+              <div className="space-y-2.5 pt-2 border-t border-white/10">
+                <span className="text-[11px] uppercase tracking-wider text-[#E6C27A] block">
+                  4. Варианты ответа
+                </span>
+
+                {(
+                  [
+                    {
+                      key: 'soft',
+                      title: 'Мягкий и открытый',
+                      text: result.replies.soft,
+                    },
+                    {
+                      key: 'boundaries',
+                      title: 'Спокойный с границами',
+                      text: result.replies.boundaries,
+                    },
+                    {
+                      key: 'flirt',
+                      title: 'Лёгкий флирт',
+                      text: result.replies.flirt,
+                    },
+                  ] as const
+                ).map((item) => (
+                  <div
+                    key={item.key}
+                    className="rounded-xl bg-[#0B0D1E]/85 border border-white/10 p-3 space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-[#E6C27A]">
+                        {item.title}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyReply(item.key, item.text)}
+                        className="text-[11px] px-2 py-0.5 rounded bg-white/10 text-[#F7F5F0]"
+                      >
+                        {copiedKey === item.key
+                          ? 'Скопировано ✓'
+                          : 'Копировать'}
+                      </button>
+                    </div>
+                    <p className="text-xs text-[#F7F5F0] leading-relaxed">
+                      «{item.text}»
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {subTab === 'compatibility' && (
+        <div className="space-y-4">
+          <form
+            onSubmit={handleCheckCompatibility}
+            className="lunea-card rounded-2xl p-4 space-y-3"
+          >
+            <h2 className="text-base font-semibold text-[#F7F5F0]">
+              Совместимость по датам
+            </h2>
+            <p className="text-xs text-[#9DA3C2]">
+              Посмотрим притяжение, возможные триггеры в диалоге и сохраним
+              пару.
+            </p>
+
+            <div>
+              <label className="block text-xs text-[#9DA3C2] mb-1">
+                Имя партнёра / человека
+              </label>
+              <input
+                type="text"
+                required
+                value={partnerName}
+                onChange={(e) => setPartnerName(e.target.value)}
+                placeholder="Например, Артём"
+                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-[#9DA3C2] mb-1">
+                Дата рождения партнёра
+              </label>
+              <input
+                type="date"
+                required
+                value={partnerBirthDate}
+                onChange={(e) => setPartnerBirthDate(e.target.value)}
+                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs text-[#9DA3C2] mb-1">
+                  Время (опц.)
+                </label>
+                <input
+                  type="time"
+                  value={partnerBirthTime}
+                  onChange={(e) => setPartnerBirthTime(e.target.value)}
+                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-[#9DA3C2] mb-1">
+                  Город (опц.)
+                </label>
+                <input
+                  type="text"
+                  value={partnerBirthCity}
+                  onChange={(e) => setPartnerBirthCity(e.target.value)}
+                  placeholder="Минск"
+                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={compatLoading}
+              className="w-full py-3 rounded-xl lunea-gold-btn text-xs disabled:opacity-50"
+            >
+              {compatLoading
+                ? 'Считаю совместимость...'
+                : 'Разобрать пару и сохранить ✨'}
+            </button>
+          </form>
+
+          {currentPair && (
+            <section className="lunea-card rounded-2xl p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-[#F7F5F0]">
+                  {currentPair.partner_name}
+                </h3>
+                <span className="text-sm font-bold text-[#E6C27A]">
+                  {currentPair.score}%
+                </span>
+              </div>
+              <p className="text-[11px] text-[#9DA3C2]">
+                {currentPair.analysis?.user_sign} +{' '}
+                {currentPair.analysis?.partner_sign}
+              </p>
+              <p className="text-xs text-[#F7F5F0] leading-relaxed">
+                <strong>Притяжение:</strong> {currentPair.analysis?.attraction}
+              </p>
+              <p className="text-xs text-[#D98A9C] leading-relaxed">
+                <strong>Триггер в ссорах:</strong>{' '}
+                {currentPair.analysis?.conflict_trigger}
+              </p>
+              <p className="text-xs text-[#F5DFB0] leading-relaxed">
+                <strong>Как сближаться:</strong>{' '}
+                {currentPair.analysis?.closeness_tip}
+              </p>
+            </section>
+          )}
+
+          {pairs.length > 0 && (
+            <section className="lunea-card rounded-2xl p-4 space-y-2">
+              <p className="text-xs font-medium text-[#9DA3C2]">
+                Сохранённые пары
+              </p>
+              <div className="space-y-2">
+                {pairs.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setCurrentPair(p)}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[#0B0D1E]/70 border border-white/10 text-left"
+                  >
+                    <div>
+                      <p className="text-xs font-medium text-[#F7F5F0]">
+                        {p.partner_name}
+                      </p>
+                      <p className="text-[10px] text-[#9DA3C2]">
+                        {p.partner_birth_date}
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold text-[#E6C27A]">
+                      {p.score}%
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

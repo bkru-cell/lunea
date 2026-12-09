@@ -1,0 +1,168 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { UserMemory, UserProfile } from '@/types/lunea';
+
+interface CompanionScreenProps {
+  user: UserProfile;
+  memory: UserMemory | null;
+  onMemoryUpdate: (m: UserMemory) => void;
+}
+
+interface ChatMsg {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export default function CompanionScreen({
+  user,
+  memory,
+  onMemoryUpdate,
+}: CompanionScreenProps) {
+  const name = user.display_name || user.first_name || 'подруга';
+  const [messages, setMessages] = useState<ChatMsg[]>([
+    {
+      id: 'welcome',
+      role: 'assistant',
+      content: `Привет, ${name} 🌙 Я здесь рядом 24/7. Можем спокойно разобрать, что тревожит в отношениях, перепроверить твои догадки или просто поболтать по душам. О чём хочется поговорить сейчас?`,
+    },
+  ]);
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    fetch(`/api/companion?userId=${encodeURIComponent(user.id)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.messages) && d.messages.length > 0) {
+          setMessages(d.messages);
+        }
+      })
+      .catch(() => {});
+  }, [user.id]);
+
+  const sendMessage = async (textToSend: string) => {
+    const clean = textToSend.trim();
+    if (!clean || sending) return;
+
+    const userMsg: ChatMsg = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      content: clean,
+    };
+    setMessages((prev) => [...prev, userMsg]);
+    setInput('');
+    setSending(true);
+
+    try {
+      const res = await fetch('/api/companion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: user.id,
+          user,
+          memory,
+          message: clean,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.reply) {
+        setMessages((prev) => [
+          ...prev,
+          { id: `a-${Date.now()}`, role: 'assistant', content: data.reply },
+        ]);
+        if (data.memory) {
+          onMemoryUpdate(data.memory);
+        }
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <section className="lunea-card rounded-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-[#F7F5F0]">
+              AI-Компаньон 24/7
+            </h2>
+            <p className="text-[11px] text-[#9DA3C2]">
+              Помнит твой контекст ·{' '}
+              {Array.isArray(memory?.facts) ? memory.facts.length : 0} заметок в
+              памяти
+            </p>
+          </div>
+          <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#D98A9C]/15 text-[#D98A9C] border border-[#D98A9C]/30">
+            Бережный диалог
+          </span>
+        </div>
+
+        {/* Быстрые подсказки */}
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            'Снова накручиваю себя из-за молчания',
+            'Помоги сформулировать границы мягко',
+            'Не могу понять, что дальше',
+          ].map((prompt) => (
+            <button
+              key={prompt}
+              type="button"
+              onClick={() => sendMessage(prompt)}
+              className="text-[11px] px-2.5 py-1 rounded-full bg-[#0B0D1E] border border-white/10 text-[#9DA3C2] hover:text-[#F7F5F0]"
+            >
+              {prompt}
+            </button>
+          ))}
+        </div>
+
+        {/* Лента сообщений */}
+        <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+          {messages.map((m) => (
+            <div
+              key={m.id}
+              className={`rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                m.role === 'user'
+                  ? 'ml-8 bg-[#E6C27A]/20 border border-[#E6C27A]/40 text-[#F7F5F0]'
+                  : 'mr-6 bg-[#0B0D1E]/90 border border-white/10 text-[#F7F5F0]'
+              }`}
+            >
+              {m.content}
+            </div>
+          ))}
+          {sending && (
+            <div className="mr-6 rounded-2xl px-3.5 py-2.5 text-xs text-[#9DA3C2] bg-[#0B0D1E]/70">
+              LUNÉA печатает...
+            </div>
+          )}
+        </div>
+
+        {/* Поле ввода */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            sendMessage(input);
+          }}
+          className="flex gap-2 pt-1"
+        >
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Напиши, что у тебя на душе..."
+            className="flex-1 rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 px-3.5 py-2.5 text-xs text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
+          />
+          <button
+            type="submit"
+            disabled={sending || !input.trim()}
+            className="px-4 py-2.5 rounded-xl lunea-gold-btn text-xs disabled:opacity-40"
+          >
+            Отправить
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+}

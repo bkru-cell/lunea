@@ -1,0 +1,219 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import OnboardingFlow from '@/components/OnboardingFlow';
+import BottomNav, { NavTab } from '@/components/BottomNav';
+import TodayScreen from '@/components/screens/TodayScreen';
+import RelationsScreen from '@/components/screens/RelationsScreen';
+import TarotAstroScreen from '@/components/screens/TarotAstroScreen';
+import CompanionScreen from '@/components/screens/CompanionScreen';
+import ProfileScreen from '@/components/screens/ProfileScreen';
+import AdminScreen from '@/components/screens/AdminScreen';
+import PricingModal from '@/components/PricingModal';
+import { UserMemory, UserProfile } from '@/types/lunea';
+
+declare global {
+  interface Window {
+    Telegram?: {
+      WebApp?: {
+        ready: () => void;
+        expand: () => void;
+        initData?: string;
+        initDataUnsafe?: {
+          start_param?: string;
+        };
+      };
+    };
+  }
+}
+
+export default function LuneaHomePage() {
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [memory, setMemory] = useState<UserMemory | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [activeTab, setActiveTab] = useState<NavTab>('today');
+  const [pricingOpen, setPricingOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+
+  useEffect(() => {
+    const initApp = async () => {
+      try {
+        const tg = window.Telegram?.WebApp;
+        if (tg) {
+          tg.ready();
+          tg.expand();
+        }
+
+        const res = await fetch('/api/auth/telegram', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            initData: tg?.initData || '',
+            startParam: tg?.initDataUnsafe?.start_param || null,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Ошибка загрузки профиля');
+
+        setUser(data.user);
+        setMemory(data.memory);
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'Ошибка инициализации');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    initApp();
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen lunea-stars-bg flex flex-col items-center justify-center px-6 text-center">
+        <div className="w-12 h-12 rounded-full border-2 border-[#E6C27A]/30 border-t-[#E6C27A] animate-spin mb-4" />
+        <p className="text-xs tracking-[0.25em] uppercase text-[#E6C27A]">
+          LUNÉA AI
+        </p>
+        <p className="text-sm text-[#9DA3C2] mt-2">
+          Настраиваем твоё пространство...
+        </p>
+      </div>
+    );
+  }
+
+  if (error || !user) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center px-6 text-center">
+        <p className="text-base text-[#D98A9C] font-medium">
+          Не удалось подключиться к базе
+        </p>
+        <p className="text-xs text-[#9DA3C2] mt-2 max-w-xs">{error}</p>
+      </div>
+    );
+  }
+
+  if (!user.onboarding_completed) {
+    return (
+      <OnboardingFlow
+        user={user}
+        onComplete={(updatedUser, updatedMemory) => {
+          setUser(updatedUser);
+          setMemory(updatedMemory);
+        }}
+      />
+    );
+  }
+
+  const totalDeepReadings =
+    user.free_deep_readings_left + user.paid_deep_readings_left;
+
+  return (
+    <div className="min-h-screen lunea-stars-bg pb-24">
+      <header className="sticky top-0 z-20 bg-[#0B0D1E]/90 backdrop-blur-md border-b border-[#E6C27A]/10">
+        <div className="max-w-md mx-auto px-4 py-3 flex items-center justify-between">
+          <div>
+            <span className="text-xs tracking-[0.25em] uppercase text-[#E6C27A] font-semibold">
+              LUNÉA
+            </span>
+            <p className="text-[11px] text-[#9DA3C2]">
+              {memory?.astro_summary?.sun || 'Твой лунный ритм'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPricingOpen(true)}
+              className="text-[11px] px-2.5 py-1 rounded-full bg-[#E6C27A]/10 border border-[#E6C27A]/30 text-[#E6C27A]"
+            >
+              ✦{' '}
+              {user.plan_code === 'free'
+                ? `${totalDeepReadings} разбор`
+                : user.plan_code.toUpperCase()}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAdminOpen(false);
+                setActiveTab('profile');
+              }}
+              className={`w-9 h-9 rounded-full border flex items-center justify-center text-sm transition-colors ${
+                activeTab === 'profile'
+                  ? 'border-[#E6C27A] bg-[#E6C27A]/20 text-[#E6C27A]'
+                  : 'border-white/15 bg-[#141833] text-[#F7F5F0]'
+              }`}
+              title="Профиль и тарифы"
+            >
+              👤
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-md mx-auto px-4 pt-5">
+        {activeTab === 'today' && (
+          <TodayScreen
+            user={user}
+            onGoToRelations={() => setActiveTab('relations')}
+          />
+        )}
+
+        {activeTab === 'relations' && (
+          <RelationsScreen
+            user={user}
+            onUserUpdate={setUser}
+            onOpenPaywall={() => setPricingOpen(true)}
+          />
+        )}
+
+        {activeTab === 'tarot' && (
+          <TarotAstroScreen
+            user={user}
+            memory={memory}
+            onMemoryUpdate={setMemory}
+          />
+        )}
+
+        {activeTab === 'companion' && (
+          <CompanionScreen
+            user={user}
+            memory={memory}
+            onMemoryUpdate={setMemory}
+          />
+        )}
+
+        {activeTab === 'profile' && !adminOpen && (
+          <ProfileScreen
+            user={user}
+            memory={memory}
+            onUserUpdate={setUser}
+            onMemoryUpdate={setMemory}
+            onOpenPricing={() => setPricingOpen(true)}
+            onOpenAdmin={() => setAdminOpen(true)}
+          />
+        )}
+
+        {activeTab === 'profile' && adminOpen && (
+          <AdminScreen onBack={() => setAdminOpen(false)} />
+        )}
+      </main>
+
+      <PricingModal
+        open={pricingOpen}
+        onClose={() => setPricingOpen(false)}
+        user={user}
+        onPurchased={setUser}
+      />
+
+      <BottomNav
+        activeTab={activeTab}
+        onChange={(tab) => {
+          setAdminOpen(false);
+          setActiveTab(tab);
+        }}
+      />
+    </div>
+  );
+}
