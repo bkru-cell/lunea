@@ -6,8 +6,16 @@ interface SignInfo {
   element: string;
 }
 
+export interface CompatibilitySection {
+  id: string;
+  emoji: string;
+  title: string;
+  subtitle: string;
+  content: string;
+}
+
 function getSignInfo(dateStr: string): SignInfo {
-  const [, mStr, dStr] = dateStr.split('-');
+  const [, mStr, dStr] = (dateStr || '').split('-');
   const m = Number(mStr);
   const d = Number(dStr);
   if ((m === 3 && d >= 21) || (m === 4 && d <= 19))
@@ -47,7 +55,10 @@ export async function GET(req: NextRequest) {
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(15);
-    return NextResponse.json({ pairs: data || [] });
+    return NextResponse.json(
+      { pairs: data || [] },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch {
     return NextResponse.json({ pairs: [] });
   }
@@ -107,14 +118,56 @@ export async function POST(req: NextRequest) {
     const userSign = getSignInfo(resolvedUserBirthDate);
     const partnerSign = getSignInfo(partnerBirthDate);
 
-    let analysis = {
+    let analysis: {
+      user_sign: string;
+      partner_sign: string;
+      short_summary: string;
+      attraction: string;
+      conflict_trigger: string;
+      closeness_tip: string;
+      sections: CompatibilitySection[];
+    } = {
       user_sign: userSign.name,
       partner_sign: partnerSign.name,
-      attraction: `Союз ${userSign.name} (${userSign.element}) и ${partnerSign.name} (${partnerSign.element}) держится на живом интересе и разном ритме — вы способны хорошо дополнять друг друга, если не подменять живые эмоции догадками.`,
+      short_summary: `Союз ${userSign.name} (${userSign.element}) и ${partnerSign.name} (${partnerSign.element}): яркое притяжение и живой обмен энергией, где важно бережно слышать ритм друг друга.`,
+      attraction: `Союз ${userSign.name} (${userSign.element}) и ${partnerSign.name} (${partnerSign.element}) держится на живом интересе и разном ритме — вы способны хорошо дополнять друг друга.`,
       conflict_trigger:
         'Напряжение возникает, когда один уходит в молчание или закрытость, а другой пытается сразу прояснить всё до конца.',
       closeness_tip:
         'Лучше всего работает спокойный формат «я чувствую..., мне важно...» без обвинений и ультиматумов.',
+      sections: [
+        {
+          id: 'love',
+          emoji: '💕',
+          title: 'Любовь, химия и притяжение',
+          subtitle: 'Что цепляет друг в друге и как раскрываются чувства',
+          content: `Союз стихий ${userSign.element} и ${partnerSign.element} создаёт заметную искру. Вы по-разному проявляете симпатию, но именно это различие держит интерес живым.`,
+        },
+        {
+          id: 'sex',
+          emoji: '🔥',
+          title: 'Секс, страсть и телесная близость',
+          subtitle: 'Темперамент, желания и уровень доверия',
+          content:
+            'Близость в вашей паре напрямую зависит от эмоционального фона. Когда между вами нет недосказанности и спешки, страсть раскрывается глубоко и естественно.',
+        },
+        {
+          id: 'family',
+          emoji: '🏡',
+          title: 'Брак, семья и домашний очаг',
+          subtitle: 'Быт, уют, распределение ролей и долгосрочность',
+          content:
+            'В быту важно заранее договориться о личном пространстве и зоне ответственности, чтобы мелкие привычки не копились в скрытое раздражение.',
+        },
+        {
+          id: 'business',
+          emoji: '💼',
+          title: 'Бизнес, деньги и общие цели',
+          subtitle: 'Совместные проекты, финансы и партнёрство',
+          content:
+            'Вы способны усилить друг друга в общих задачах, если один берёт на себя стратегию и вдохновение, а второй — структуру и контроль деталей.',
+        },
+      ],
     };
 
     const geminiKey = process.env.GEMINI_API_KEY?.trim();
@@ -122,20 +175,32 @@ export async function POST(req: NextRequest) {
       try {
         const astroText = userMemory?.astro_summary?.summary_text || '';
         const promptText = [
-          'Ты LUNÉA — тёплая, мудрая подруга, которая объединяет астрологию (синастрию) и бережную психологию отношений.',
-          'Общайся на «ты», живым русским языком, без канцелярита, без фраз «как ИИ», без фатализма («вы не созданы друг для друга»).',
+          'Ты LUNÉA — глубокий, чуткий астролог-психолог, эксперт по синастрии (совместимости пар).',
+          'ПРАВИЛА СТИЛЯ:',
+          '- Пиши живо, красочно, тепло и конкретно на русском языке, на «ты», без сухих шаблонов, без канцелярита и без фраз «как ИИ».',
+          '- ОБЯЗАТЕЛЬНО объясняй простым человеческим языком любые астрологические термины, которые упоминаешь (что такое синастрия, Венера, Марс, Луна, стихии, кармический урок), чтобы текст был понятен даже тому, кто впервые слышит эти слова.',
+          '- Внутри каждого раздела делай 3–4 полноценных абзаца через двойной перенос строки (\\n\\n), с жизненными примерами (как это проявляется в переписке, в постели, в быту, в деньгах) и практическим советом.',
+          '- Без пугающего фатализма («вы не созданы друг для друга»): показывай и сильные стороны, и зоны роста.',
           '',
-          `Девушка: ${userDisplayName}, дата рождения ${resolvedUserBirthDate}, знак ${userSign.name} (${userSign.element}).`,
-          astroText ? `Её астро-профиль: ${astroText}.` : '',
+          `Пользователь: ${userDisplayName}, дата рождения ${resolvedUserBirthDate}, знак ${userSign.name} (${userSign.element}).`,
+          astroText ? `Астро-профиль пользователя: ${astroText}.` : '',
           `Партнёр: ${cleanPartnerName}, дата рождения ${partnerBirthDate}, знак ${partnerSign.name} (${partnerSign.element}).`,
           partnerBirthTime ? `Время рождения партнёра: ${partnerBirthTime}.` : '',
           partnerBirthCity ? `Город рождения партнёра: ${partnerBirthCity}.` : '',
           '',
-          'Сделай персональный разбор совместимости именно этой пары. Верни ТОЛЬКО валидный JSON:',
-          '- score: целое число совместимости от 55 до 96 (реалистично для этой связки стихий).',
-          '- attraction: 2–3 живых предложения о том, что именно притягивает их друг к другу с опорой на их знаки и стихии.',
-          '- conflict_trigger: 2–3 предложения о главном триггере в ссорах и недопонимании именно в этой паре.',
-          '- closeness_tip: 2–3 конкретных тёплых совета, как сближаться и говорить так, чтобы партнёр слышал.',
+          'Верни ТОЛЬКО валидный JSON:',
+          '- score: целое число общей совместимости от 55 до 96.',
+          '- short_summary: яркое резюме этой пары на 2–3 предложения.',
+          '- attraction: короткая выжимка притяжения (1–2 предложения, для памяти).',
+          '- conflict_trigger: короткая выжимка триггера ссор (1–2 предложения).',
+          '- closeness_tip: короткий главный совет паре (1–2 предложения).',
+          '- sections: массив РОВНО из 6 насыщенных разделов (в каждом content по 3–4 абзаца, 8–12 предложений):',
+          '  1. id: "love", emoji: "💕", title: "Любовь, химия и притяжение", subtitle: "Как вы влюбляетесь, что вас тянет и язык любви" — поясни, что такое синастрия и роль Венеры (планеты любви и вкуса), разбери, чем именно вы цепляете друг друга.',
+          '  2. id: "sex", emoji: "🔥", title: "Секс, страсть и телесная близость", subtitle: "Темперамент, энергия Марса и химия в постели" — поясни, что Марс отвечает за страсть и импульс, а Луна за телесный комфорт; разбери ваш темперамент, что заводит обоих и что может гасить желание.',
+          '  3. id: "family", emoji: "🏡", title: "Брак, семья и домашний очаг", subtitle: "Быт, уют, эмоциональная безопасность и долгий союз" — поясни, что Луна отвечает за уют и быт; опиши, как вы уживаетесь под одной крышей, как распределяете роли и что делает ваш дом тёплым.',
+          '  4. id: "business", emoji: "💼", title: "Бизнес, деньги и общие цели", subtitle: "Совместные проекты, финансы и деловое партнёрство" — разбери, как вы относитесь к деньгам, получится ли у вас общий бизнес или проект, кто генератор идей, а кто опора, и где возможны споры о финансах.',
+          '  5. id: "conflicts", emoji: "⚡", title: "Общение, ссоры и главные триггеры", subtitle: "Почему возникает напряжение и как мириться без обид" — опиши реальные сценарии недопонимания именно этих двух знаков и конкретную формулу, как выходить из ссор.',
+          '  6. id: "karma", emoji: "🌀", title: "Кармическая связь и совет паре", subtitle: "Чему вы учите друг друга и главный ключ к сближению" — просто объясни понятие кармической задачи пары (зачем вы встретились и какой внутренний рост даёте друг другу) и дай тёплый практический ориентир.',
         ]
           .filter(Boolean)
           .join('\n');
@@ -150,22 +215,39 @@ export async function POST(req: NextRequest) {
             body: JSON.stringify({
               contents: [{ parts: [{ text: promptText }] }],
               generationConfig: {
-                temperature: 0.8,
-                maxOutputTokens: 2048,
+                temperature: 0.85,
+                maxOutputTokens: 8192,
                 responseMimeType: 'application/json',
                 responseSchema: {
                   type: 'OBJECT',
                   properties: {
                     score: { type: 'INTEGER' },
+                    short_summary: { type: 'STRING' },
                     attraction: { type: 'STRING' },
                     conflict_trigger: { type: 'STRING' },
                     closeness_tip: { type: 'STRING' },
+                    sections: {
+                      type: 'ARRAY',
+                      items: {
+                        type: 'OBJECT',
+                        properties: {
+                          id: { type: 'STRING' },
+                          emoji: { type: 'STRING' },
+                          title: { type: 'STRING' },
+                          subtitle: { type: 'STRING' },
+                          content: { type: 'STRING' },
+                        },
+                        required: ['id', 'emoji', 'title', 'subtitle', 'content'],
+                      },
+                    },
                   },
                   required: [
                     'score',
+                    'short_summary',
                     'attraction',
                     'conflict_trigger',
                     'closeness_tip',
+                    'sections',
                   ],
                 },
               },
@@ -186,11 +268,7 @@ export async function POST(req: NextRequest) {
           const jsonMatch = rawText.match(/\{[\s\S]*\}/);
           if (jsonMatch) {
             const parsed = JSON.parse(jsonMatch[0]);
-            if (
-              parsed.attraction &&
-              parsed.conflict_trigger &&
-              parsed.closeness_tip
-            ) {
+            if (Array.isArray(parsed.sections) && parsed.sections.length > 0) {
               if (
                 typeof parsed.score === 'number' &&
                 parsed.score >= 50 &&
@@ -201,15 +279,18 @@ export async function POST(req: NextRequest) {
               analysis = {
                 user_sign: userSign.name,
                 partner_sign: partnerSign.name,
-                attraction: parsed.attraction,
-                conflict_trigger: parsed.conflict_trigger,
-                closeness_tip: parsed.closeness_tip,
+                short_summary: parsed.short_summary || analysis.short_summary,
+                attraction: parsed.attraction || analysis.attraction,
+                conflict_trigger:
+                  parsed.conflict_trigger || analysis.conflict_trigger,
+                closeness_tip: parsed.closeness_tip || analysis.closeness_tip,
+                sections: parsed.sections,
               };
             }
           }
         }
       } catch {
-        // Оставляем бережный базовый разбор
+        // Оставляем базовый разбор
       }
     }
 

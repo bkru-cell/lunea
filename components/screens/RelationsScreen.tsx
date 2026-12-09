@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { ScreenshotAnalysisResult, UserProfile } from '@/types/lunea';
+import { CompatibilitySection } from '@/app/api/relations/compatibility/route';
 
 interface RelationsScreenProps {
   user: UserProfile;
@@ -18,9 +19,11 @@ interface SavedPair {
   analysis?: {
     user_sign?: string;
     partner_sign?: string;
+    short_summary?: string;
     attraction?: string;
     conflict_trigger?: string;
     closeness_tip?: string;
+    sections?: CompatibilitySection[];
   };
 }
 
@@ -46,6 +49,13 @@ const LOADING_STEPS = [
   'Анализирую интонацию, паузы и подтекст...',
   'Сверяю с твоим контекстом и памятью LUNÉA...',
   'Подбираю 3 бережных варианта ответа...',
+];
+
+const COMPAT_LOADING_STEPS = [
+  'Сопоставляю ваши знаки, стихии и даты рождения...',
+  'Смотрю химию, страсть и эмоциональную близость...',
+  'Оцениваю совместимость в семье, быту и бизнесе...',
+  'Собираю подробный разбор пары по 6 сферам...',
 ];
 
 function compressImageToJpegBase64(
@@ -120,8 +130,12 @@ export default function RelationsScreen({
   const [partnerBirthTime, setPartnerBirthTime] = useState('');
   const [partnerBirthCity, setPartnerBirthCity] = useState('');
   const [compatLoading, setCompatLoading] = useState(false);
+  const [compatLoadingStep, setCompatLoadingStep] = useState(0);
   const [currentPair, setCurrentPair] = useState<SavedPair | null>(null);
   const [pairs, setPairs] = useState<SavedPair[]>([]);
+  const [expandedCompatIds, setExpandedCompatIds] = useState<
+    Record<string, boolean>
+  >({});
 
   useEffect(() => {
     if (!analyzing) {
@@ -133,6 +147,17 @@ export default function RelationsScreen({
     }, 3500);
     return () => clearInterval(timer);
   }, [analyzing]);
+
+  useEffect(() => {
+    if (!compatLoading) {
+      setCompatLoadingStep(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setCompatLoadingStep((prev) => (prev + 1) % COMPAT_LOADING_STEPS.length);
+    }, 3200);
+    return () => clearInterval(timer);
+  }, [compatLoading]);
 
   const loadHistory = () => {
     fetch(`/api/relations/screenshot?userId=${encodeURIComponent(user.id)}`, {
@@ -147,7 +172,9 @@ export default function RelationsScreen({
 
   useEffect(() => {
     loadHistory();
-    fetch(`/api/relations/compatibility?userId=${encodeURIComponent(user.id)}`)
+    fetch(`/api/relations/compatibility?userId=${encodeURIComponent(user.id)}`, {
+      cache: 'no-store',
+    })
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d?.pairs)) setPairs(d.pairs);
@@ -298,6 +325,7 @@ export default function RelationsScreen({
     if (!partnerName.trim() || !partnerBirthDate) return;
     setCompatLoading(true);
     setErrorMsg('');
+    setExpandedCompatIds({});
     try {
       const res = await fetch('/api/relations/compatibility', {
         method: 'POST',
@@ -321,6 +349,10 @@ export default function RelationsScreen({
     } finally {
       setCompatLoading(false);
     }
+  };
+
+  const toggleCompatSection = (id: string) => {
+    setExpandedCompatIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const remainingDeep =
@@ -440,21 +472,23 @@ export default function RelationsScreen({
                     </div>
                   ))}
 
-                  {screenshots.length < MAX_SCREENSHOTS && !analyzing && !result && (
-                    <label className="shrink-0 w-20 h-32 rounded-xl border border-dashed border-[#E6C27A]/40 bg-[#141833]/60 flex flex-col items-center justify-center cursor-pointer text-center px-1 hover:border-[#E6C27A]">
-                      <input
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        onChange={handleFilesChange}
-                        className="hidden"
-                      />
-                      <span className="text-lg text-[#E6C27A]">+</span>
-                      <span className="text-[10px] text-[#9DA3C2] leading-tight mt-0.5">
-                        Добавить ещё
-                      </span>
-                    </label>
-                  )}
+                  {screenshots.length < MAX_SCREENSHOTS &&
+                    !analyzing &&
+                    !result && (
+                      <label className="shrink-0 w-20 h-32 rounded-xl border border-dashed border-[#E6C27A]/40 bg-[#141833]/60 flex flex-col items-center justify-center cursor-pointer text-center px-1 hover:border-[#E6C27A]">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          onChange={handleFilesChange}
+                          className="hidden"
+                        />
+                        <span className="text-lg text-[#E6C27A]">+</span>
+                        <span className="text-[10px] text-[#9DA3C2] leading-tight mt-0.5">
+                          Добавить ещё
+                        </span>
+                      </label>
+                    )}
                 </div>
                 <p className="text-[11px] text-[#9DA3C2]">
                   Загружено: {screenshots.length} из {MAX_SCREENSHOTS} ·
@@ -494,7 +528,7 @@ export default function RelationsScreen({
             </button>
           </section>
 
-          {/* Живой индикатор загрузки */}
+          {/* Живой индикатор загрузки скриншотов */}
           {analyzing && (
             <section className="lunea-card rounded-2xl p-5 text-center space-y-3 border border-[#E6C27A]/30">
               <div className="relative w-12 h-12 mx-auto flex items-center justify-center">
@@ -677,8 +711,8 @@ export default function RelationsScreen({
               Совместимость по датам
             </h2>
             <p className="text-xs text-[#9DA3C2]">
-              Посмотрим притяжение, возможные триггеры в диалоге и сохраним
-              пару.
+              Разберём любовь, страсть, семью, бизнес и главные триггеры в
+              общении.
             </p>
 
             <div>
@@ -688,10 +722,11 @@ export default function RelationsScreen({
               <input
                 type="text"
                 required
+                disabled={compatLoading}
                 value={partnerName}
                 onChange={(e) => setPartnerName(e.target.value)}
                 placeholder="Например, Артём"
-                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
               />
             </div>
 
@@ -702,9 +737,10 @@ export default function RelationsScreen({
               <input
                 type="date"
                 required
+                disabled={compatLoading}
                 value={partnerBirthDate}
                 onChange={(e) => setPartnerBirthDate(e.target.value)}
-                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
               />
             </div>
 
@@ -715,9 +751,10 @@ export default function RelationsScreen({
                 </label>
                 <input
                   type="time"
+                  disabled={compatLoading}
                   value={partnerBirthTime}
                   onChange={(e) => setPartnerBirthTime(e.target.value)}
-                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
                 />
               </div>
               <div>
@@ -726,10 +763,11 @@ export default function RelationsScreen({
                 </label>
                 <input
                   type="text"
+                  disabled={compatLoading}
                   value={partnerBirthCity}
                   onChange={(e) => setPartnerBirthCity(e.target.value)}
                   placeholder="Минск"
-                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
                 />
               </div>
             </div>
@@ -737,39 +775,140 @@ export default function RelationsScreen({
             <button
               type="submit"
               disabled={compatLoading}
-              className="w-full py-3 rounded-xl lunea-gold-btn text-xs disabled:opacity-50"
+              className="w-full py-3.5 rounded-2xl lunea-gold-btn text-xs disabled:opacity-50 flex items-center justify-center gap-2"
             >
-              {compatLoading
-                ? 'Считаю совместимость...'
-                : 'Разобрать пару и сохранить ✨'}
+              {compatLoading ? (
+                <>
+                  <span className="w-4 h-4 rounded-full border-2 border-[#0B0D1E]/30 border-t-[#0B0D1E] animate-spin" />
+                  <span>Считаю совместимость...</span>
+                </>
+              ) : (
+                'Разобрать пару и сохранить ✨'
+              )}
             </button>
           </form>
 
-          {currentPair && (
-            <section className="lunea-card rounded-2xl p-4 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[#F7F5F0]">
-                  {currentPair.partner_name}
-                </h3>
-                <span className="text-sm font-bold text-[#E6C27A]">
-                  {currentPair.score}%
-                </span>
+          {/* Живой лоадер совместимости */}
+          {compatLoading && (
+            <section className="lunea-card rounded-2xl p-5 text-center space-y-3 border border-[#E6C27A]/30">
+              <div className="relative w-12 h-12 mx-auto flex items-center justify-center">
+                <div className="absolute inset-0 rounded-full border-2 border-[#E6C27A]/20 border-t-[#E6C27A] animate-spin" />
+                <span className="text-lg">💞</span>
               </div>
-              <p className="text-[11px] text-[#9DA3C2]">
-                {currentPair.analysis?.user_sign} +{' '}
-                {currentPair.analysis?.partner_sign}
-              </p>
-              <p className="text-xs text-[#F7F5F0] leading-relaxed">
-                <strong>Притяжение:</strong> {currentPair.analysis?.attraction}
-              </p>
-              <p className="text-xs text-[#D98A9C] leading-relaxed">
-                <strong>Триггер в ссорах:</strong>{' '}
-                {currentPair.analysis?.conflict_trigger}
-              </p>
-              <p className="text-xs text-[#F5DFB0] leading-relaxed">
-                <strong>Как сближаться:</strong>{' '}
-                {currentPair.analysis?.closeness_tip}
-              </p>
+
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-[#F7F5F0] animate-pulse">
+                  {COMPAT_LOADING_STEPS[compatLoadingStep]}
+                </p>
+                <p className="text-[11px] text-[#9DA3C2]">
+                  Глубокий разбор 6 сфер · обычно 10–20 секунд
+                </p>
+              </div>
+
+              <div className="w-full h-1.5 rounded-full bg-[#0B0D1E] overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[#E6C27A] to-[#D98A9C] transition-all duration-700"
+                  style={{
+                    width: `${
+                      ((compatLoadingStep + 1) / COMPAT_LOADING_STEPS.length) *
+                      90
+                    }%`,
+                  }}
+                />
+              </div>
+            </section>
+          )}
+
+          {/* Результат совместимости + раскрывающиеся плашки */}
+          {currentPair && !compatLoading && (
+            <section className="space-y-3">
+              <div className="lunea-card rounded-2xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#F7F5F0]">
+                      {currentPair.partner_name}
+                    </h3>
+                    <p className="text-[11px] text-[#9DA3C2]">
+                      {currentPair.analysis?.user_sign} +{' '}
+                      {currentPair.analysis?.partner_sign}
+                    </p>
+                  </div>
+                  <span className="text-base font-bold text-[#E6C27A] px-3 py-1 rounded-xl bg-[#E6C27A]/10 border border-[#E6C27A]/30">
+                    {currentPair.score}%
+                  </span>
+                </div>
+
+                {currentPair.analysis?.short_summary && (
+                  <p className="text-xs text-[#F7F5F0] leading-relaxed">
+                    {currentPair.analysis.short_summary}
+                  </p>
+                )}
+              </div>
+
+              {Array.isArray(currentPair.analysis?.sections) &&
+              currentPair.analysis.sections.length > 0 ? (
+                <div className="space-y-2">
+                  {currentPair.analysis.sections.map((sec) => {
+                    const isOpen = Boolean(expandedCompatIds[sec.id]);
+                    return (
+                      <div
+                        key={sec.id}
+                        className="lunea-card rounded-2xl overflow-hidden border border-white/10"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleCompatSection(sec.id)}
+                          className="w-full p-4 flex items-center justify-between gap-3 text-left"
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <span className="text-lg shrink-0 mt-0.5">
+                              {sec.emoji}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-[#F7F5F0]">
+                                {sec.title}
+                              </p>
+                              <p className="text-[11px] text-[#9DA3C2] mt-0.5">
+                                {sec.subtitle}
+                              </p>
+                            </div>
+                          </div>
+                          <span
+                            className={`text-xs text-[#E6C27A] shrink-0 transition-transform duration-200 ${
+                              isOpen ? 'rotate-180' : ''
+                            }`}
+                          >
+                            ▼
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <div className="px-4 pb-4 pt-1 border-t border-white/10">
+                            <p className="text-xs text-[#F7F5F0] leading-relaxed whitespace-pre-line">
+                              {sec.content}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="lunea-card rounded-2xl p-4 space-y-2.5">
+                  <p className="text-xs text-[#F7F5F0] leading-relaxed">
+                    <strong>Притяжение:</strong>{' '}
+                    {currentPair.analysis?.attraction}
+                  </p>
+                  <p className="text-xs text-[#D98A9C] leading-relaxed">
+                    <strong>Триггер в ссорах:</strong>{' '}
+                    {currentPair.analysis?.conflict_trigger}
+                  </p>
+                  <p className="text-xs text-[#F5DFB0] leading-relaxed">
+                    <strong>Как сближаться:</strong>{' '}
+                    {currentPair.analysis?.closeness_tip}
+                  </p>
+                </div>
+              )}
             </section>
           )}
 
@@ -783,8 +922,11 @@ export default function RelationsScreen({
                   <button
                     key={p.id}
                     type="button"
-                    onClick={() => setCurrentPair(p)}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[#0B0D1E]/70 border border-white/10 text-left"
+                    onClick={() => {
+                      setCurrentPair(p);
+                      setExpandedCompatIds({});
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[#0B0D1E]/70 border border-white/10 text-left hover:border-[#E6C27A]/40"
                   >
                     <div>
                       <p className="text-xs font-medium text-[#F7F5F0]">
