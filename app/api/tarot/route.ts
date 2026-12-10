@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
           displayName = dbUser.display_name || dbUser.first_name || displayName;
         }
         if (dbMem) userMemory = dbMem;
-      } catch {
+      } catch (err) {
         // Продолжаем с переданными данными
       }
     }
@@ -238,8 +238,8 @@ export async function POST(req: NextRequest) {
             }
           }
         }
-      } catch {
-        console.error('TAROT_GEMINI_ERR:', 'fetch_or_parse_failed');
+      } catch (err) {
+        console.error('TAROT_GEMINI_ERR:', err instanceof Error ? err.message + ' | ' + err.stack : String(err));
       }
     }
 
