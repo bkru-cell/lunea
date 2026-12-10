@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
         birth_city: birthCity?.trim() || null,
         main_focus: mainFocus,
         onboarding_completed: true,
-        free_deep_readings_left: 1,
+        free_deep_readings_left: 5,
       })
       .eq('id', userId)
       .select('*')
@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
         onboarding_completed: true,
         plan_code: 'free',
         subscription_expires_at: null,
-        free_deep_readings_left: 1,
+        free_deep_readings_left: 5,
         paid_deep_readings_left: 0,
         companion_messages_used: 0,
         daily_requests_used: 0,

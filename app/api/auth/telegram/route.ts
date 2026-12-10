@@ -77,7 +77,7 @@ function buildFallbackProfile(
       onboarding_completed: false,
       plan_code: 'free',
       subscription_expires_at: null,
-      free_deep_readings_left: 1,
+      free_deep_readings_left: 5,
       paid_deep_readings_left: 0,
       companion_messages_used: 0,
       daily_requests_used: 0,
@@ -155,14 +155,21 @@ export async function POST(req: NextRequest) {
 
     if (!user) {
       let referredByUserId: string | null = null;
+      let inviterCurrentFree = 0;
+
       if (refCodeFromStart) {
         const { data: inviter } = await supabase
           .from('users')
-          .select('id')
+          .select('id, telegram_id, free_deep_readings_left')
           .eq('referral_code', refCodeFromStart)
           .maybeSingle();
-        if (inviter) referredByUserId = inviter.id;
+        if (inviter && Number(inviter.telegram_id) !== telegramId) {
+          referredByUserId = inviter.id;
+          inviterCurrentFree = Number(inviter.free_deep_readings_left || 0);
+        }
       }
+
+      const startingFreeReadings = referredByUserId ? 7 : 5;
 
       const { data: createdUser, error: createError } = await supabase
         .from('users')
@@ -171,8 +178,10 @@ export async function POST(req: NextRequest) {
           username: cleanUsername,
           first_name: tgUser.first_name || null,
           display_name: tgUser.first_name || null,
+          free_deep_readings_left: startingFreeReadings,
           referral_code: generateReferralCode(telegramId),
           referred_by: referredByUserId,
+          referral_bonus_granted: Boolean(referredByUserId),
           is_admin: isAdmin,
         })
         .select('*')
@@ -184,6 +193,15 @@ export async function POST(req: NextRequest) {
         );
       }
       user = createdUser;
+
+      if (referredByUserId) {
+        await supabase
+          .from('users')
+          .update({
+            free_deep_readings_left: inviterCurrentFree + 2,
+          })
+          .eq('id', referredByUserId);
+      }
 
       await supabase
         .from('user_memory')
