@@ -203,6 +203,7 @@ export default function LuneaHomePage() {
 
         <div className={activeTab === 'companion' ? 'block' : 'hidden'}>
           <CompanionScreen
+            onOpenPaywall={() => setPricingOpen(true)}
             user={user}
             memory={memory}
             onMemoryUpdate={setMemory}

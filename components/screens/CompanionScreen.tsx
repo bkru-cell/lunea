@@ -9,6 +9,7 @@ interface CompanionScreenProps {
   onMemoryUpdate: (m: UserMemory) => void;
   initialPrompt?: string | null;
   onInitialPromptConsumed?: () => void;
+  onOpenPaywall?: () => void;
 }
 
 interface ChatMsg {
@@ -21,6 +22,7 @@ export default function CompanionScreen({
   user,
   memory,
   onMemoryUpdate,
+  onOpenPaywall,
   initialPrompt,
   onInitialPromptConsumed,
 }: CompanionScreenProps) {
@@ -90,6 +92,20 @@ export default function CompanionScreen({
         }),
       });
       const data = await res.json();
+      if (res.status === 402 || data?.limitReached) {
+        onOpenPaywall?.();
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}`,
+            role: 'assistant',
+            content:
+              data?.error ||
+              'Бесплатные 5 сообщений в «Подружке 24/7» закончились. Оформи любую подписку для безлимитного общения ✨',
+          },
+        ]);
+        return;
+      }
       if (res.ok && data.reply) {
         setMessages((prev) => [
           ...prev,
