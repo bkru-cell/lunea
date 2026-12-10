@@ -24,29 +24,20 @@ export default function ProfileScreen({
 }: ProfileScreenProps) {
   const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
-  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // Редактирование данных профиля
-  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [editName, setEditName] = useState(
     user.display_name || user.first_name || ''
   );
-  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [editBirthDate, setEditBirthDate] = useState(
     user.birth_date || '1999-05-15'
   );
-  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [editBirthTime, setEditBirthTime] = useState(user.birth_time || '');
-  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [editBirthCity, setEditBirthCity] = useState(user.birth_city || '');
-  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
-  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
 
   const safeMemory: UserMemory | null = memory ?? null;
