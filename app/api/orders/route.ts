@@ -17,7 +17,7 @@ export const OFFERS: Record<
   }
 > = {
   sos: {
-    title: 'Пакет 5 разборов',
+    title: '✨ Искра · 5 разборов',
     priceByn: 4.99,
     priceRub: 149,
     priceStars: 75,
@@ -26,7 +26,7 @@ export const OFFERS: Record<
     sosCredits: 5,
   },
   week: {
-    title: 'Подписка на 7 дней',
+    title: '🌌 Сумерки · 7 дней',
     priceByn: 7.99,
     priceRub: 239,
     priceStars: 120,
@@ -35,7 +35,7 @@ export const OFFERS: Record<
     sosCredits: 0,
   },
   month: {
-    title: 'Подписка на 1 месяц',
+    title: '🌕 Полнолуние · 1 месяц',
     priceByn: 14.99,
     priceRub: 449,
     priceStars: 220,
@@ -44,7 +44,7 @@ export const OFFERS: Record<
     sosCredits: 0,
   },
   year: {
-    title: 'Подписка на 1 год',
+    title: '🌑 Затмение · 1 год',
     priceByn: 89.99,
     priceRub: 2690,
     priceStars: 1350,

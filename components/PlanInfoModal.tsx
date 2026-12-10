@@ -20,8 +20,8 @@ type PlanDetails = {
 
 const PLAN_DETAILS: Record<string, PlanDetails> = {
   free: {
-    title: 'Бесплатный старт',
-    badge: 'FREE',
+    title: '🌅 Рассвет',
+    badge: 'БАЗОВЫЙ',
     subtitle: 'Знакомство с LUNÉA и ежедневная поддержка',
     features: [
       '5 бесплатных глубоких разборов на старте',
@@ -31,8 +31,8 @@ const PLAN_DETAILS: Record<string, PlanDetails> = {
     ],
   },
   sos: {
-    title: 'Пакет разборов',
-    badge: 'ПАКЕТ',
+    title: '✨ Искра',
+    badge: '5 РАЗБОРОВ',
     subtitle: 'Оплаченные разборы не сгорают по времени',
     features: [
       'Все доступные разборы сохраняются на балансе бессрочно',
@@ -42,7 +42,7 @@ const PLAN_DETAILS: Record<string, PlanDetails> = {
     ],
   },
   week: {
-    title: 'Подписка на 7 дней',
+    title: '🌌 Сумерки',
     badge: '7 ДНЕЙ',
     subtitle: 'Полный доступ ко всем инструментам на неделю',
     features: [
@@ -53,7 +53,7 @@ const PLAN_DETAILS: Record<string, PlanDetails> = {
     ],
   },
   month: {
-    title: 'Подписка на 1 месяц',
+    title: '🌕 Полнолуние',
     badge: '1 МЕСЯЦ',
     subtitle: 'Максимум ясности и поддержки каждый день',
     features: [
@@ -64,7 +64,7 @@ const PLAN_DETAILS: Record<string, PlanDetails> = {
     ],
   },
   year: {
-    title: 'Подписка на 1 год',
+    title: '🌑 Затмение',
     badge: '1 ГОД',
     subtitle: 'Полный доступ на 365 дней с максимальной выгодой',
     features: [

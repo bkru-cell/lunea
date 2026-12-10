@@ -325,7 +325,7 @@ export default function ProfileScreen({
               <span className="text-[10px] text-[#E6C27A]/80">инфо ›</span>
             </div>
             <p className="text-sm font-semibold text-[#E6C27A] mt-0.5">
-              {({ free: 'Базовый', sos: 'Пакет', week: '7 дней', month: '1 месяц', year: '1 год' } as Record<string, string>)[user.plan_code] || 'Базовый'}
+              {({ free: '🌅 Рассвет', sos: '✨ Искра', week: '🌌 Сумерки', month: '🌕 Полнолуние', year: '🌑 Затмение' } as Record<string, string>)[user.plan_code] || '🌅 Рассвет'}
             </p>
           </button>
           <div className="rounded-2xl bg-[#0B0D1E]/80 border border-white/10 p-3">

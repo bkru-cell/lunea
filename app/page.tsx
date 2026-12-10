@@ -135,15 +135,14 @@ export default function LuneaHomePage() {
               onClick={() => setPricingOpen(true)}
               className="h-8 px-3 rounded-full inline-flex items-center justify-center gap-1 bg-[#E6C27A]/10 border border-[#E6C27A]/30 text-[#E6C27A] text-[11px] font-medium leading-none whitespace-nowrap"
             >
-              <span>✦</span>
               <span>
                 {({
-                  free: 'Базовый',
-                  sos: 'Пакет',
-                  week: '7 дней',
-                  month: '1 месяц',
-                  year: '1 год',
-                } as Record<string, string>)[user.plan_code] || 'Базовый'}
+                  free: '🌅 Рассвет',
+                  sos: '✨ Искра',
+                  week: '🌌 Сумерки',
+                  month: '🌕 Полнолуние',
+                  year: '🌑 Затмение',
+                } as Record<string, string>)[user.plan_code] || '🌅 Рассвет'}
               </span>
             </button>
             <button
