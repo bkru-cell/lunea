@@ -43,3 +43,6 @@ body {
     radial-gradient(circle at 85% 25%, rgba(217, 138, 156, 0.1) 0%, transparent 40%),
     radial-gradient(circle at 50% 85%, rgba(76, 63, 145, 0.18) 0%, transparent 55%);
 }
+
+.lunea-ios-picker { -webkit-appearance: none; appearance: none; display: flex; align-items: center; justify-content: center; text-align: center; height: 100%; line-height: 1; }
+.lunea-ios-picker::-webkit-date-and-time-value { text-align: center; margin: 0 auto; }

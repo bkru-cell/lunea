@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import PersonDataFields from '@/components/PersonDataFields';
 import { ScreenshotAnalysisResult, UserProfile } from '@/types/lunea';
 import { CompatibilitySection } from '@/app/api/relations/compatibility/route';
 
@@ -815,69 +816,28 @@ export default function RelationsScreen({
             </div>
 
             {compatMode === 'self' ? (
-              <>
+              <div className="space-y-3">
                 <p className="text-xs text-[#9DA3C2]">
                   Разберём любовь, страсть, семью, бизнес и главные триггеры в
                   общении.
                 </p>
-
-                <div>
-                  <label className="block text-xs text-[#9DA3C2] mb-1">
-                    Имя партнёра / человека
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    disabled={compatLoading}
-                    value={partnerName}
-                    onChange={(e) => setPartnerName(e.target.value)}
-                    placeholder="Например, Артём"
-                    className="block w-full min-w-0 max-w-full appearance-none rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0] disabled:opacity-60"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs text-[#9DA3C2] mb-1">
-                    Дата рождения партнёра
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    disabled={compatLoading}
-                    value={partnerBirthDate}
-                    onChange={(e) => setPartnerBirthDate(e.target.value)}
-                    className="block w-full min-w-0 max-w-full appearance-none rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0] disabled:opacity-60"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5 items-end">
-                  <div>
-                    <label className="block text-xs text-[#9DA3C2] mb-1">
-                      Время (опц.)
-                    </label>
-                    <input
-                      type="time"
-                      disabled={compatLoading}
-                      value={partnerBirthTime}
-                      onChange={(e) => setPartnerBirthTime(e.target.value)}
-                      className="block w-full min-w-0 max-w-full appearance-none rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0] disabled:opacity-60"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-[#9DA3C2] mb-1">
-                      Город (опц.)
-                    </label>
-                    <input
-                      type="text"
-                      disabled={compatLoading}
-                      value={partnerBirthCity}
-                      onChange={(e) => setPartnerBirthCity(e.target.value)}
-                      placeholder="Минск"
-                      className="block w-full min-w-0 max-w-full appearance-none rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0] disabled:opacity-60"
-                    />
-                  </div>
-                </div>
-              </>
+                <PersonDataFields
+                  name={partnerName}
+                  onNameChange={setPartnerName}
+                  nameLabel="Имя партнёра / человека"
+                  namePlaceholder="Например, Артём"
+                  birthDate={partnerBirthDate}
+                  onBirthDateChange={setPartnerBirthDate}
+                  birthTime={partnerBirthTime}
+                  onBirthTimeChange={setPartnerBirthTime}
+                  birthCity={partnerBirthCity}
+                  onBirthCityChange={setPartnerBirthCity}
+                  requiredName
+                  requiredDate
+                  disabled={compatLoading}
+                  compact
+                />
+              </div>
             ) : (
               <div className="space-y-3">
                 <p className="text-xs text-[#9DA3C2]">
@@ -885,7 +845,7 @@ export default function RelationsScreen({
                   бизнесе.
                 </p>
 
-                <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#0B0D1E] border border-white/10">
+                <div className="grid grid-cols-3 gap-1.5 p-1 rounded-full bg-[#0B0D1E] border border-white/10">
                   {(
                     [
                       { key: 'wm', label: '👩 + 👨' },
@@ -898,7 +858,7 @@ export default function RelationsScreen({
                       type="button"
                       disabled={compatLoading}
                       onClick={() => setCustomPairType(item.key)}
-                      className={`py-1.5 rounded-lg text-xs font-medium transition-all ${
+                      className={`py-1.5 rounded-full text-xs font-medium transition-all ${
                         customPairType === item.key
                           ? 'bg-[#E6C27A]/20 text-[#E6C27A] border border-[#E6C27A]/40'
                           : 'text-[#9DA3C2]'
@@ -909,128 +869,60 @@ export default function RelationsScreen({
                   ))}
                 </div>
 
-                {/* Первый человек */}
-                <div className="rounded-xl bg-[#0B0D1E]/75 border border-white/10 p-3 space-y-2.5">
-                  <p className="text-[11px] font-semibold text-[#D98A9C]">
+                <div className="rounded-2xl bg-[#0B0D1E]/60 border border-white/10 p-3.5 space-y-2.5">
+                  <p className="text-xs font-semibold text-[#D98A9C]">
                     {customPairType === 'mm'
                       ? '👨 Мужчина 1'
                       : customPairType === 'ww'
                         ? '👩 Женщина 1'
                         : '👩 Женщина'}
                   </p>
-                  <div className="space-y-2">
-                    <div>
-                      <label className="block text-[11px] text-[#9DA3C2] mb-1">
-                        Имя
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        disabled={compatLoading}
-                        value={womanName}
-                        onChange={(e) => setWomanName(e.target.value)}
-                        placeholder={
-                          customPairType === 'mm'
-                            ? 'Например, Артём'
-                            : 'Например, Аня'
-                        }
-                        className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0] disabled:opacity-60"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-[#9DA3C2] mb-1">
-                        Дата рождения
-                      </label>
-                      <input
-                        type="date"
-                        required
-                        disabled={compatLoading}
-                        value={womanBirthDate}
-                        onChange={(e) => setWomanBirthDate(e.target.value)}
-                        className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0] disabled:opacity-60"
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <input
-                      type="time"
-                      disabled={compatLoading}
-                      value={womanBirthTime}
-                      onChange={(e) => setWomanBirthTime(e.target.value)}
-                      placeholder="Время (опц.)"
-                      className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-white/10 px-3 h-[42px] text-xs text-[#F7F5F0] disabled:opacity-60"
-                    />
-                    <input
-                      type="text"
-                      disabled={compatLoading}
-                      value={womanBirthCity}
-                      onChange={(e) => setWomanBirthCity(e.target.value)}
-                      placeholder="Город (опц.)"
-                      className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-white/10 px-3 h-[42px] text-xs text-[#F7F5F0] disabled:opacity-60"
-                    />
-                  </div>
+                  <PersonDataFields
+                    name={womanName}
+                    onNameChange={setWomanName}
+                    nameLabel="Имя"
+                    namePlaceholder={
+                      customPairType === 'mm' ? 'Например, Артём' : 'Например, Аня'
+                    }
+                    birthDate={womanBirthDate}
+                    onBirthDateChange={setWomanBirthDate}
+                    birthTime={womanBirthTime}
+                    onBirthTimeChange={setWomanBirthTime}
+                    birthCity={womanBirthCity}
+                    onBirthCityChange={setWomanBirthCity}
+                    requiredName
+                    requiredDate
+                    disabled={compatLoading}
+                    compact
+                  />
                 </div>
 
-                {/* Второй человек */}
-                <div className="rounded-xl bg-[#0B0D1E]/75 border border-white/10 p-3 space-y-2.5">
-                  <p className="text-[11px] font-semibold text-[#E6C27A]">
+                <div className="rounded-2xl bg-[#0B0D1E]/60 border border-white/10 p-3.5 space-y-2.5">
+                  <p className="text-xs font-semibold text-[#E6C27A]">
                     {customPairType === 'ww'
                       ? '👩 Женщина 2'
                       : customPairType === 'mm'
                         ? '👨 Мужчина 2'
                         : '👨 Мужчина'}
                   </p>
-                  <div className="space-y-2">
-                    <div>
-                      <label className="block text-[11px] text-[#9DA3C2] mb-1">
-                        Имя
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        disabled={compatLoading}
-                        value={manName}
-                        onChange={(e) => setManName(e.target.value)}
-                        placeholder={
-                          customPairType === 'ww'
-                            ? 'Например, Маша'
-                            : 'Например, Дима'
-                        }
-                        className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0] disabled:opacity-60"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-[#9DA3C2] mb-1">
-                        Дата рождения
-                      </label>
-                      <input
-                        type="date"
-                        required
-                        disabled={compatLoading}
-                        value={manBirthDate}
-                        onChange={(e) => setManBirthDate(e.target.value)}
-                        className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0] disabled:opacity-60"
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <input
-                      type="time"
-                      disabled={compatLoading}
-                      value={manBirthTime}
-                      onChange={(e) => setManBirthTime(e.target.value)}
-                      placeholder="Время (опц.)"
-                      className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-white/10 px-3 h-[42px] text-xs text-[#F7F5F0] disabled:opacity-60"
-                    />
-                    <input
-                      type="text"
-                      disabled={compatLoading}
-                      value={manBirthCity}
-                      onChange={(e) => setManBirthCity(e.target.value)}
-                      placeholder="Город (опц.)"
-                      className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-white/10 px-3 h-[42px] text-xs text-[#F7F5F0] disabled:opacity-60"
-                    />
-                  </div>
+                  <PersonDataFields
+                    name={manName}
+                    onNameChange={setManName}
+                    nameLabel="Имя"
+                    namePlaceholder={
+                      customPairType === 'ww' ? 'Например, Маша' : 'Например, Дима'
+                    }
+                    birthDate={manBirthDate}
+                    onBirthDateChange={setManBirthDate}
+                    birthTime={manBirthTime}
+                    onBirthTimeChange={setManBirthTime}
+                    birthCity={manBirthCity}
+                    onBirthCityChange={setManBirthCity}
+                    requiredName
+                    requiredDate
+                    disabled={compatLoading}
+                    compact
+                  />
                 </div>
               </div>
             )}

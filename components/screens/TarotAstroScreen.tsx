@@ -5,6 +5,7 @@ import { SpreadKey } from '@/app/api/tarot/route';
 import { NatalChartResult } from '@/app/api/astro/natal/route';
 import { UserMemory, UserProfile } from '@/types/lunea';
 import TarotCardVisual from '@/components/TarotCardVisual';
+import PersonDataFields from '@/components/PersonDataFields';
 
 interface TarotAstroScreenProps {
   user: UserProfile;
@@ -726,82 +727,32 @@ export default function TarotAstroScreen({
               </button>
             </div>
 
-            <div>
-              <label className="block text-xs text-[#9DA3C2] mb-1">
-                {astroMode === 'self' ? 'Твоё имя' : 'Имя человека'}
-              </label>
-              <input
-                type="text"
-                required
-                disabled={natalLoading}
-                value={astroMode === 'self' ? selfName : otherName}
-                onChange={(e) =>
-                  astroMode === 'self'
-                    ? setSelfName(e.target.value)
-                    : setOtherName(e.target.value)
-                }
-                placeholder={
-                  astroMode === 'self'
-                    ? 'Например: Аня'
-                    : 'Например: Артём или Маша'
-                }
-                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs text-[#9DA3C2] mb-1">
-                Дата рождения
-              </label>
-              <input
-                type="date"
-                required
-                disabled={natalLoading}
-                value={astroMode === 'self' ? selfBirthDate : otherBirthDate}
-                onChange={(e) =>
-                  astroMode === 'self'
-                    ? setSelfBirthDate(e.target.value)
-                    : setOtherBirthDate(e.target.value)
-                }
-                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0]"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 items-end">
-              <div>
-                <label className="block text-xs text-[#9DA3C2] mb-1">
-                  Точное время (для Асцендента)
-                </label>
-                <input
-                  type="time"
-                  disabled={natalLoading}
-                  value={astroMode === 'self' ? selfBirthTime : otherBirthTime}
-                  onChange={(e) =>
-                    astroMode === 'self'
-                      ? setSelfBirthTime(e.target.value)
-                      : setOtherBirthTime(e.target.value)
-                  }
-                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-[#9DA3C2] mb-1">
-                  Город рождения
-                </label>
-                <input
-                  type="text"
-                  disabled={natalLoading}
-                  value={astroMode === 'self' ? selfBirthCity : otherBirthCity}
-                  onChange={(e) =>
-                    astroMode === 'self'
-                      ? setSelfBirthCity(e.target.value)
-                      : setOtherBirthCity(e.target.value)
-                  }
-                  placeholder="Например: Минск"
-                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0]"
-                />
-              </div>
-            </div>
+            <PersonDataFields
+              name={astroMode === 'self' ? selfName : otherName}
+              onNameChange={(v) =>
+                astroMode === 'self' ? setSelfName(v) : setOtherName(v)
+              }
+              nameLabel={astroMode === 'self' ? 'Твоё имя' : 'Имя человека'}
+              namePlaceholder={
+                astroMode === 'self' ? 'Например, Аня' : 'Например, Артём или Маша'
+              }
+              birthDate={astroMode === 'self' ? selfBirthDate : otherBirthDate}
+              onBirthDateChange={(v) =>
+                astroMode === 'self' ? setSelfBirthDate(v) : setOtherBirthDate(v)
+              }
+              birthTime={astroMode === 'self' ? selfBirthTime : otherBirthTime}
+              onBirthTimeChange={(v) =>
+                astroMode === 'self' ? setSelfBirthTime(v) : setOtherBirthTime(v)
+              }
+              birthCity={astroMode === 'self' ? selfBirthCity : otherBirthCity}
+              onBirthCityChange={(v) =>
+                astroMode === 'self' ? setSelfBirthCity(v) : setOtherBirthCity(v)
+              }
+              requiredName
+              requiredDate
+              disabled={natalLoading}
+              compact
+            />
 
             {natalError && (
               <p className="text-xs text-[#D98A9C]">{natalError}</p>
