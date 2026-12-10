@@ -9,6 +9,7 @@ import {
 } from '@/lib/tarot-and-daily';
 import { MoodState, UserProfile } from '@/types/lunea';
 import TarotCardVisual from '@/components/TarotCardVisual';
+import { NextCardTimer } from '@/components/NextCardTimer';
 
 interface TodayScreenProps {
   user: UserProfile;
@@ -389,6 +390,8 @@ export default function TodayScreen({
               size="lg"
               initiallyFlipped={wasRestored}
             />
+
+              <NextCardTimer />
 
             {detailLoading && (
               <p className="text-[11px] text-[#E6C27A]/80 animate-pulse">
