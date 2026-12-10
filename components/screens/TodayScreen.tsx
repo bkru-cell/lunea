@@ -24,24 +24,9 @@ const MOODS: Array<{ id: MoodState; label: string; emoji: string }> = [
 ];
 
 const THREE_CARDS_FAN = [
-  {
-    idx: 0,
-    rotate: '-rotate-6 translate-y-2',
-    shuffleShift: 'translate-x-28 -rotate-3 scale-95',
-    label: 'I',
-  },
-  {
-    idx: 1,
-    rotate: 'rotate-0 -translate-y-1.5',
-    shuffleShift: 'translate-x-0 rotate-3 scale-105',
-    label: 'II',
-  },
-  {
-    idx: 2,
-    rotate: 'rotate-6 translate-y-2',
-    shuffleShift: '-translate-x-28 -rotate-3 scale-95',
-    label: 'III',
-  },
+  { idx: 0, label: 'I' },
+  { idx: 1, label: 'II' },
+  { idx: 2, label: 'III' },
 ];
 
 function getTodayKey() {
@@ -60,6 +45,29 @@ function pickDailyCardBySlot(
   return TAROT_DECK[seed % TAROT_DECK.length] || getCardOfTheDay();
 }
 
+function getDailyShuffleStyle(idx: number, phase: number): React.CSSProperties {
+  if (phase === 1) {
+    // Фаза 1: карты перекрещиваются — левая уходит вправо вверх, правая влево вниз
+    if (idx === 0)
+      return { transform: 'translate(92px, -16px) rotate(12deg)', zIndex: 30 };
+    if (idx === 1)
+      return { transform: 'translate(-22px, 12px) rotate(-10deg)', zIndex: 10 };
+    return { transform: 'translate(-92px, -8px) rotate(-14deg)', zIndex: 20 };
+  }
+  if (phase === 2) {
+    // Фаза 2: обратный перехлёст — смена верхнего и нижнего слоя
+    if (idx === 0)
+      return { transform: 'translate(36px, 14px) rotate(-8deg)', zIndex: 10 };
+    if (idx === 1)
+      return { transform: 'translate(28px, -18px) rotate(9deg)', zIndex: 30 };
+    return { transform: 'translate(-44px, 6px) rotate(10deg)', zIndex: 20 };
+  }
+  // Обычное положение веером
+  if (idx === 0) return { transform: 'rotate(-6deg) translateY(8px)', zIndex: 1 };
+  if (idx === 1) return { transform: 'rotate(0deg) translateY(-6px)', zIndex: 2 };
+  return { transform: 'rotate(6deg) translateY(8px)', zIndex: 1 };
+}
+
 export default function TodayScreen({
   user,
   onGoToRelations,
@@ -68,7 +76,7 @@ export default function TodayScreen({
   const [card, setCard] = useState<TarotCardItem>(() => getCardOfTheDay());
   const [pickedSlot, setPickedSlot] = useState<number | null>(null);
   const [pickingSlot, setPickingSlot] = useState<number | null>(null);
-  const [shuffling, setShuffling] = useState(false);
+  const [shufflePhase, setShufflePhase] = useState<0 | 1 | 2>(0);
   const [shuffleSalt, setShuffleSalt] = useState(0);
   const [wasRestored, setWasRestored] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -77,6 +85,7 @@ export default function TodayScreen({
   const [copiedStory, setCopiedStory] = useState(false);
 
   const name = user.display_name || user.first_name || 'подруга';
+  const shuffling = shufflePhase !== 0;
 
   const fetchDeepCardDetail = async (
     baseCard: TarotCardItem,
@@ -184,11 +193,10 @@ export default function TodayScreen({
 
   const handleShuffleDeck = () => {
     if (shuffling || pickingSlot !== null) return;
-    setShuffling(true);
     setShuffleSalt((prev) => prev + Math.floor(Math.random() * 50) + 1);
-    setTimeout(() => {
-      setShuffling(false);
-    }, 650);
+    setShufflePhase(1);
+    setTimeout(() => setShufflePhase(2), 260);
+    setTimeout(() => setShufflePhase(0), 560);
   };
 
   const handlePickCard = (slot: number) => {
@@ -229,7 +237,7 @@ export default function TodayScreen({
         selectedMood,
         astro.sign
       );
-    }, 320);
+    }, 300);
   };
 
   const handleShareStory = async () => {
@@ -293,7 +301,7 @@ export default function TodayScreen({
         </div>
       </section>
 
-      <section className="lunea-card rounded-3xl px-5 py-6 text-center space-y-5">
+      <section className="lunea-card rounded-3xl px-5 py-6 text-center space-y-5 overflow-hidden">
         <div className="flex items-center justify-between text-xs text-[#9DA3C2]">
           <span className="tracking-[0.2em] uppercase text-[#E6C27A] font-medium">
             Карта дня
@@ -314,27 +322,32 @@ export default function TodayScreen({
               </p>
             </div>
 
-            <div className="flex items-center justify-center gap-3 pt-3 pb-3">
+            <div className="flex items-center justify-center gap-3 pt-4 pb-4">
               {THREE_CARDS_FAN.map((item) => {
                 const isPicking = pickingSlot === item.idx;
                 const isOtherDimmed =
                   pickingSlot !== null && pickingSlot !== item.idx;
+                const shuffleStyle = getDailyShuffleStyle(
+                  item.idx,
+                  shufflePhase
+                );
                 return (
                   <button
                     key={item.idx}
                     type="button"
                     disabled={shuffling}
                     onClick={() => handlePickCard(item.idx)}
-                    className={`group relative w-28 h-44 rounded-2xl border bg-gradient-to-b from-[#20275C] via-[#131738] to-[#0B0D1E] shadow-xl transition-all duration-300 flex flex-col items-center justify-between p-2.5 ${
-                      shuffling
-                        ? `${item.shuffleShift} border-[#E6C27A]/70`
-                        : item.rotate
-                    } ${
+                    style={
                       isPicking
-                        ? '-translate-y-8 scale-105 border-[#E6C27A] shadow-[#E6C27A]/35 z-20'
+                        ? { transform: 'translateY(-28px) scale(1.06)', zIndex: 40 }
+                        : shuffleStyle
+                    }
+                    className={`group relative w-28 h-44 rounded-2xl border bg-gradient-to-b from-[#20275C] via-[#131738] to-[#0B0D1E] shadow-xl transition-all duration-300 ease-in-out flex flex-col items-center justify-between p-2.5 ${
+                      isPicking
+                        ? 'border-[#E6C27A] shadow-[#E6C27A]/35'
                         : isOtherDimmed
                           ? 'opacity-30 scale-95 border-[#E6C27A]/20'
-                          : 'border-[#E6C27A]/45 hover:-translate-y-3 hover:border-[#E6C27A] hover:shadow-[#E6C27A]/25'
+                          : 'border-[#E6C27A]/45 hover:border-[#E6C27A] hover:shadow-[#E6C27A]/25'
                     }`}
                   >
                     <div className="w-full h-full rounded-xl border border-[#E6C27A]/25 flex flex-col items-center justify-between py-3">
@@ -374,7 +387,6 @@ export default function TodayScreen({
               loveHint={card.loveHint}
               advice={card.dailyAdvice}
               size="lg"
-              autoFlipDelay={260}
               initiallyFlipped={wasRestored}
             />
 

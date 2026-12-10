@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { SpreadKey } from '@/app/api/tarot/route';
 import { NatalChartResult } from '@/app/api/astro/natal/route';
 import { UserMemory, UserProfile } from '@/types/lunea';
@@ -63,13 +63,13 @@ const SPREADS: Array<{
 ];
 
 const FAN_CARDS = [
-  { id: 0, rotate: '-18deg', offsetY: '14px' },
-  { id: 1, rotate: '-12deg', offsetY: '7px' },
-  { id: 2, rotate: '-6deg', offsetY: '2px' },
-  { id: 3, rotate: '0deg', offsetY: '0px' },
-  { id: 4, rotate: '6deg', offsetY: '2px' },
-  { id: 5, rotate: '12deg', offsetY: '7px' },
-  { id: 6, rotate: '18deg', offsetY: '14px' },
+  { id: 0, rotate: -15, offsetY: 10 },
+  { id: 1, rotate: -10, offsetY: 5 },
+  { id: 2, rotate: -5, offsetY: 2 },
+  { id: 3, rotate: 0, offsetY: 0 },
+  { id: 4, rotate: 5, offsetY: 2 },
+  { id: 5, rotate: 10, offsetY: 5 },
+  { id: 6, rotate: 15, offsetY: 10 },
 ];
 
 const CUSTOM_QUESTION_EXAMPLES = [
@@ -92,6 +92,41 @@ const NATAL_LOADING_STEPS = [
   'Собираю подробный разбор по всем 7 сферам...',
 ];
 
+function getFanCardTransform(
+  index: number,
+  rotate: number,
+  offsetY: number,
+  isSelected: boolean,
+  shufflePhase: 0 | 1 | 2
+): React.CSSProperties {
+  if (shufflePhase === 1) {
+    // Фаза 1: чётные и нечётные карты разъезжаются в разные стороны с наклоном (перехлёст)
+    const isEven = index % 2 === 0;
+    const xShift = isEven ? 34 - index * 6 : -34 + (6 - index) * 6;
+    const yShift = isEven ? -14 : 10;
+    const rot = isEven ? 10 : -10;
+    return {
+      transform: `translate(${xShift}px, ${yShift}px) rotate(${rot}deg)`,
+      zIndex: isEven ? 30 + index : 10 + index,
+    };
+  }
+  if (shufflePhase === 2) {
+    // Фаза 2: обратное перекрещивание со сменой слоёв
+    const isEven = index % 2 === 0;
+    const xShift = isEven ? -28 + index * 5 : 28 - (6 - index) * 5;
+    const yShift = isEven ? 12 : -14;
+    const rot = isEven ? -8 : 8;
+    return {
+      transform: `translate(${xShift}px, ${yShift}px) rotate(${rot}deg)`,
+      zIndex: isEven ? 10 + index : 30 + index,
+    };
+  }
+  return {
+    transform: `rotate(${rotate}deg) translateY(${isSelected ? -14 : offsetY}px)`,
+    zIndex: isSelected ? 25 + index : index + 1,
+  };
+}
+
 export default function TarotAstroScreen({
   user,
   memory,
@@ -103,13 +138,14 @@ export default function TarotAstroScreen({
   // Состояние Таро
   const [selectedSpread, setSelectedSpread] = useState<SpreadKey>('between_us');
   const [selectedFanCards, setSelectedFanCards] = useState<number[]>([]);
-  const [shufflingFan, setShufflingFan] = useState(false);
+  const [shufflePhase, setShufflePhase] = useState<0 | 1 | 2>(0);
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
   const [spreadTitle, setSpreadTitle] = useState('');
   const [cards, setCards] = useState<DrawnCardItem[]>([]);
   const [synthesis, setSynthesis] = useState('');
+  const resultsRef = useRef<HTMLDivElement | null>(null);
 
   // Состояние Натальной карты
   const [astroMode, setAstroMode] = useState<'self' | 'other'>('self');
@@ -132,6 +168,8 @@ export default function TarotAstroScreen({
   const [otherChart, setOtherChart] = useState<NatalChartResult | null>(null);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
+  const shufflingFan = shufflePhase !== 0;
+
   useEffect(() => {
     if (!loading) {
       setLoadingStep(0);
@@ -153,6 +191,19 @@ export default function TarotAstroScreen({
     }, 3200);
     return () => clearInterval(timer);
   }, [natalLoading]);
+
+  // Плавная автопрокрутка вниз, когда карты расклада загрузились
+  useEffect(() => {
+    if (!loading && cards.length > 0) {
+      const timer = setTimeout(() => {
+        resultsRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      }, 160);
+      return () => clearTimeout(timer);
+    }
+  }, [loading, cards.length]);
 
   useEffect(() => {
     fetch(`/api/astro/natal?userId=${encodeURIComponent(user.id)}`, {
@@ -179,8 +230,9 @@ export default function TarotAstroScreen({
   const handleShuffleFan = () => {
     if (loading || shufflingFan) return;
     setSelectedFanCards([]);
-    setShufflingFan(true);
-    setTimeout(() => setShufflingFan(false), 650);
+    setShufflePhase(1);
+    setTimeout(() => setShufflePhase(2), 260);
+    setTimeout(() => setShufflePhase(0), 560);
   };
 
   const handleToggleFanCard = (cardId: number) => {
@@ -413,8 +465,8 @@ export default function TarotAstroScreen({
               />
             </div>
 
-            {/* Веер из 7 закрытых карт */}
-            <div className="rounded-2xl bg-[#0B0D1E]/80 border border-[#E6C27A]/20 p-3.5 space-y-3">
+            {/* Веер из 7 закрытых карт (аккуратно помещается внутри контейнера) */}
+            <div className="rounded-2xl bg-[#0B0D1E]/80 border border-[#E6C27A]/20 px-3 py-3.5 space-y-3 overflow-hidden">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-medium text-[#F7F5F0]">
                   Выбери{' '}
@@ -425,39 +477,37 @@ export default function TarotAstroScreen({
                 </span>
               </div>
 
-              <div className="flex items-end justify-center pt-5 pb-3 overflow-hidden">
+              <div className="flex items-end justify-center pt-6 pb-4 px-2">
                 {FAN_CARDS.map((fc, index) => {
                   const pickOrder = selectedFanCards.indexOf(fc.id);
                   const isSelected = pickOrder !== -1;
+                  const cardStyle = getFanCardTransform(
+                    index,
+                    fc.rotate,
+                    fc.offsetY,
+                    isSelected,
+                    shufflePhase
+                  );
                   return (
                     <button
                       key={fc.id}
                       type="button"
                       disabled={loading || shufflingFan}
                       onClick={() => handleToggleFanCard(fc.id)}
-                      style={{
-                        transform: shufflingFan
-                          ? `rotate(${(index - 3) * 2}deg) translateX(${
-                              (3 - index) * 26
-                            }px) scale(0.96)`
-                          : `rotate(${fc.rotate}) translateY(${
-                              isSelected ? '-16px' : fc.offsetY
-                            })`,
-                        zIndex: isSelected ? 20 + pickOrder : index + 1,
-                      }}
-                      className={`relative -mx-2 w-16 h-28 rounded-xl border transition-all duration-300 flex flex-col items-center justify-center shrink-0 ${
+                      style={cardStyle}
+                      className={`relative -mx-1.5 w-[50px] h-[84px] rounded-xl border transition-all duration-300 ease-in-out flex flex-col items-center justify-center shrink-0 ${
                         isSelected
                           ? 'bg-gradient-to-b from-[#2A3370] to-[#121636] border-[#E6C27A] shadow-lg shadow-[#E6C27A]/30'
                           : 'bg-gradient-to-b from-[#1A2049] to-[#0B0D1E] border-[#E6C27A]/35 hover:border-[#E6C27A]/70'
                       }`}
                     >
-                      <div className="w-12 h-24 rounded-lg border border-[#E6C27A]/25 flex flex-col items-center justify-center">
+                      <div className="w-[40px] h-[72px] rounded-lg border border-[#E6C27A]/25 flex flex-col items-center justify-center">
                         {isSelected ? (
-                          <span className="w-6 h-6 rounded-full bg-[#E6C27A] text-[#0B0D1E] text-xs font-bold flex items-center justify-center">
+                          <span className="w-5 h-5 rounded-full bg-[#E6C27A] text-[#0B0D1E] text-[11px] font-bold flex items-center justify-center">
                             {pickOrder + 1}
                           </span>
                         ) : (
-                          <span className="text-lg text-[#E6C27A]/80">🌙</span>
+                          <span className="text-sm text-[#E6C27A]/80">🌙</span>
                         )}
                       </div>
                     </button>
@@ -465,7 +515,7 @@ export default function TarotAstroScreen({
                 })}
               </div>
 
-              <div className="text-center pt-1">
+              <div className="text-center pt-0.5">
                 <button
                   type="button"
                   disabled={loading || shufflingFan}
@@ -533,7 +583,14 @@ export default function TarotAstroScreen({
           )}
 
           {cards.length > 0 && !loading && (
-            <section className="space-y-4">
+            <section
+              ref={resultsRef}
+              className="space-y-4 scroll-mt-20"
+            >
+              <p className="text-center text-xs text-[#E6C27A]">
+                ✨ Нажми на каждую карту, чтобы перевернуть её
+              </p>
+
               {cards.map((c, idx) => (
                 <div
                   key={`${c.name}-${idx}`}
@@ -549,14 +606,14 @@ export default function TarotAstroScreen({
                       isCustomSpread ? 'В твоём вопросе:' : 'В чувствах:'
                     }
                     size="md"
-                    autoFlipDelay={250 + idx * 320}
+                    initiallyFlipped={false}
                   />
                 </div>
               ))}
 
               <div className="lunea-card rounded-2xl p-4 space-y-2.5">
                 <h3 className="text-sm font-semibold text-[#E6C27A]">
-                  Итог: {spreadTitle}
+                  Итог в связке: {spreadTitle}
                 </h3>
                 <p className="text-xs text-[#F7F5F0] leading-relaxed whitespace-pre-line">
                   {synthesis}

@@ -11,8 +11,8 @@ interface TarotCardVisualProps {
   loveLabel?: string;
   advice?: string;
   size?: 'lg' | 'md';
-  autoFlipDelay?: number;
   initiallyFlipped?: boolean;
+  onFlip?: () => void;
 }
 
 function getCardVisualMeta(name: string): {
@@ -45,22 +45,34 @@ function getCardVisualMeta(name: string): {
     return { symbol: '☸️', roman: 'X', glow: 'from-[#E6C27A]/30 to-[#8B9FE8]/20' };
   if (n.includes('справедлив'))
     return { symbol: '⚖️', roman: 'XI', glow: 'from-[#E6C27A]/25 to-[#9DA3C2]/25' };
+  if (n.includes('повешен'))
+    return { symbol: '⏳', roman: 'XII', glow: 'from-[#8B9FE8]/30 to-[#9DA3C2]/20' };
+  if (n.includes('смерт'))
+    return { symbol: '🥀', roman: 'XIII', glow: 'from-[#9DA3C2]/30 to-[#D98A9C]/20' };
+  if (n.includes('умерен'))
+    return { symbol: '🕊️', roman: 'XIV', glow: 'from-[#8B9FE8]/30 to-[#E6C27A]/25' };
+  if (n.includes('дьявол'))
+    return { symbol: '⛓️', roman: 'XV', glow: 'from-[#D98A9C]/35 to-[#6E78A8]/25' };
+  if (n.includes('башн'))
+    return { symbol: '⚡', roman: 'XVI', glow: 'from-[#E6C27A]/35 to-[#D98A9C]/25' };
   if (n.includes('звезд'))
     return { symbol: '⭐', roman: 'XVII', glow: 'from-[#E6C27A]/35 to-[#8B9FE8]/30' };
   if (n.includes('лун'))
     return { symbol: '🌕', roman: 'XVIII', glow: 'from-[#8B9FE8]/35 to-[#D98A9C]/20' };
   if (n.includes('солнц'))
     return { symbol: '☀️', roman: 'XIX', glow: 'from-[#E6C27A]/40 to-[#F5DFB0]/25' };
+  if (n.includes('суд'))
+    return { symbol: '🎺', roman: 'XX', glow: 'from-[#E6C27A]/30 to-[#8B9FE8]/25' };
   if (n.includes('мир'))
     return { symbol: '🌍', roman: 'XXI', glow: 'from-[#E6C27A]/30 to-[#8B9FE8]/25' };
   if (n.includes('кубк') || n.includes('чаш'))
-    return { symbol: '🏆', roman: '✦', glow: 'from-[#D98A9C]/30 to-[#8B9FE8]/20' };
+    return { symbol: '🏆', roman: 'КУБКИ', glow: 'from-[#D98A9C]/30 to-[#8B9FE8]/20' };
   if (n.includes('меч'))
-    return { symbol: '⚔️', roman: '✦', glow: 'from-[#9DA3C2]/30 to-[#8B9FE8]/20' };
+    return { symbol: '⚔️', roman: 'МЕЧИ', glow: 'from-[#9DA3C2]/30 to-[#8B9FE8]/20' };
   if (n.includes('жезл'))
-    return { symbol: '🔥', roman: '✦', glow: 'from-[#E6C27A]/35 to-[#D98A9C]/25' };
+    return { symbol: '🔥', roman: 'ЖЕЗЛЫ', glow: 'from-[#E6C27A]/35 to-[#D98A9C]/25' };
   if (n.includes('пентакл'))
-    return { symbol: '🪙', roman: '✦', glow: 'from-[#E6C27A]/35 to-[#6E9E84]/20' };
+    return { symbol: '🪙', roman: 'ПЕНТАКЛИ', glow: 'from-[#E6C27A]/35 to-[#6E9E84]/20' };
   return { symbol: '✨', roman: '✦', glow: 'from-[#E6C27A]/30 to-[#D98A9C]/20' };
 }
 
@@ -73,28 +85,28 @@ export default function TarotCardVisual({
   loveLabel = 'В отношениях:',
   advice,
   size = 'lg',
-  autoFlipDelay = 220,
   initiallyFlipped = false,
+  onFlip,
 }: TarotCardVisualProps) {
   const [entered, setEntered] = useState(initiallyFlipped);
   const [flipped, setFlipped] = useState(initiallyFlipped);
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
-    if (initiallyFlipped) {
-      setEntered(true);
+    setFlipped(initiallyFlipped);
+    setExpanded(false);
+    const enterTimer = setTimeout(() => setEntered(true), 40);
+    return () => clearTimeout(enterTimer);
+  }, [name, initiallyFlipped]);
+
+  const handleCardClick = () => {
+    if (!flipped) {
       setFlipped(true);
+      onFlip?.();
       return;
     }
-
-    const enterTimer = setTimeout(() => setEntered(true), 40);
-    const flipTimer = setTimeout(() => setFlipped(true), autoFlipDelay);
-
-    return () => {
-      clearTimeout(enterTimer);
-      clearTimeout(flipTimer);
-    };
-  }, [name, autoFlipDelay, initiallyFlipped]);
+    setExpanded((prev) => !prev);
+  };
 
   const meta = getCardVisualMeta(name);
   const cardDimensions = size === 'lg' ? 'w-56 h-80' : 'w-48 h-72';
@@ -107,38 +119,55 @@ export default function TarotCardVisual({
         </span>
       )}
 
-      {/* 3D-контейнер карты с вылетом и переворотом */}
       <div
         className={`transition-all duration-700 ease-out ${
           entered
             ? 'opacity-100 translate-y-0 scale-100'
-            : 'opacity-0 translate-y-8 scale-90'
+            : 'opacity-0 translate-y-6 scale-95'
         }`}
         style={{ perspective: '1200px' }}
       >
         <div
-          onClick={() => setExpanded((prev) => !prev)}
-          className={`relative cursor-pointer transition-transform duration-700 ease-out ${cardDimensions}`}
+          onClick={handleCardClick}
+          className={`relative cursor-pointer transition-transform duration-700 ease-out ${cardDimensions} ${
+            !flipped ? 'hover:-translate-y-1 active:scale-95' : ''
+          }`}
           style={{
             transformStyle: 'preserve-3d',
             transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
           }}
         >
-          {/* Рубашка карты (видна до переворота) */}
+          {/* Рубашка карты (видна до нажатия, с мягкой анимацией «Переверни меня») */}
           <div
-            className="absolute inset-0 rounded-[22px] border border-[#E6C27A]/55 bg-gradient-to-b from-[#20275C] via-[#131738] to-[#0B0D1E] p-3 shadow-2xl shadow-black/60"
+            className={`absolute inset-0 rounded-[22px] border bg-gradient-to-b from-[#20275C] via-[#131738] to-[#0B0D1E] p-3 shadow-2xl transition-shadow duration-500 ${
+              !flipped
+                ? 'border-[#E6C27A]/80 shadow-[#E6C27A]/25'
+                : 'border-[#E6C27A]/45 shadow-black/60'
+            }`}
             style={{ backfaceVisibility: 'hidden' }}
           >
-            <div className="w-full h-full rounded-2xl border border-[#E6C27A]/30 flex flex-col items-center justify-between py-4 px-2">
-              <span className="text-xs text-[#E6C27A]/70 tracking-[0.3em]">
+            {/* Мягкое пульсирующее свечение вокруг рубашки */}
+            {!flipped && (
+              <div className="pointer-events-none absolute -inset-0.5 rounded-[22px] border border-[#E6C27A]/50 animate-pulse" />
+            )}
+
+            <div className="relative w-full h-full rounded-2xl border border-[#E6C27A]/35 flex flex-col items-center justify-between py-4 px-2">
+              <span className="text-xs text-[#E6C27A]/75 tracking-[0.3em]">
                 ✦ ✦ ✦
               </span>
-              <div className="w-20 h-20 rounded-full border border-[#E6C27A]/30 bg-[#E6C27A]/5 flex items-center justify-center">
-                <span className="text-4xl">🌙</span>
+
+              <div className="relative flex items-center justify-center">
+                <div className="absolute w-24 h-24 rounded-full bg-[#E6C27A]/10 animate-ping [animation-duration:2.6s]" />
+                <div className="relative w-20 h-20 rounded-full border border-[#E6C27A]/40 bg-[#E6C27A]/10 flex items-center justify-center">
+                  <span className="text-4xl">🌙</span>
+                </div>
               </div>
-              <span className="text-[10px] tracking-[0.25em] uppercase text-[#E6C27A]/70">
-                LUNÉA
-              </span>
+
+              <div className="space-y-1 text-center">
+                <span className="inline-block px-3 py-1 rounded-full bg-[#E6C27A]/15 border border-[#E6C27A]/45 text-[10px] font-medium text-[#E6C27A] animate-pulse">
+                  Нажми, чтобы перевернуть ✨
+                </span>
+              </div>
             </div>
           </div>
 
@@ -151,12 +180,10 @@ export default function TarotCardVisual({
             }}
           >
             <div className="relative w-full h-full rounded-2xl border border-[#E6C27A]/35 overflow-hidden flex flex-col items-center justify-between py-3.5 px-3 text-center">
-              {/* Фоновое сияние аркана */}
               <div
                 className={`pointer-events-none absolute inset-0 bg-gradient-to-b ${meta.glow} opacity-60`}
               />
 
-              {/* Верхний номер / аркан */}
               <div className="relative z-10 flex items-center justify-between w-full text-[10px] text-[#E6C27A]/80 px-1">
                 <span>✦</span>
                 <span className="tracking-[0.2em] uppercase font-medium">
@@ -165,7 +192,6 @@ export default function TarotCardVisual({
                 <span>✦</span>
               </div>
 
-              {/* Центральная иллюстрация карты */}
               <div className="relative z-10 flex items-center justify-center my-auto">
                 <svg
                   viewBox="0 0 140 140"
@@ -199,7 +225,6 @@ export default function TarotCardVisual({
                 </div>
               </div>
 
-              {/* Нижняя табличка с названием карты */}
               <div className="relative z-10 w-full pt-2 border-t border-[#E6C27A]/25 space-y-0.5">
                 <p className="text-sm font-semibold text-[#F7F5F0] leading-tight">
                   {name}
@@ -213,24 +238,25 @@ export default function TarotCardVisual({
         </div>
       </div>
 
-      {/* Кнопка «Пояснение» */}
-      <button
-        type="button"
-        onClick={() => setExpanded((prev) => !prev)}
-        className="w-full max-w-[260px] py-2.5 px-4 rounded-xl bg-[#0B0D1E]/90 border border-[#E6C27A]/35 text-xs font-medium text-[#E6C27A] flex items-center justify-center gap-2 hover:border-[#E6C27A] transition-colors"
-      >
-        <span>{expanded ? 'Скрыть пояснение' : 'Пояснение карты'}</span>
-        <span
-          className={`text-[10px] transition-transform duration-200 ${
-            expanded ? 'rotate-180' : ''
-          }`}
+      {/* Кнопка «Пояснение» появляется после того, как карта перевёрнута */}
+      {flipped && (
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          className="w-full max-w-[260px] py-2.5 px-4 rounded-xl bg-[#0B0D1E]/90 border border-[#E6C27A]/35 text-xs font-medium text-[#E6C27A] flex items-center justify-center gap-2 hover:border-[#E6C27A] transition-colors"
         >
-          ▼
-        </span>
-      </button>
+          <span>{expanded ? 'Скрыть пояснение' : 'Пояснение карты'}</span>
+          <span
+            className={`text-[10px] transition-transform duration-200 ${
+              expanded ? 'rotate-180' : ''
+            }`}
+          >
+            ▼
+          </span>
+        </button>
+      )}
 
-      {/* Раскрывающееся пояснение */}
-      {expanded && (
+      {flipped && expanded && (
         <div className="w-full rounded-2xl bg-[#0B0D1E]/85 border border-white/10 p-4 text-left space-y-2.5">
           <p className="text-xs text-[#F7F5F0] leading-relaxed whitespace-pre-line">
             {meaning}
