@@ -207,7 +207,7 @@ export async function POST(req: NextRequest) {
           }
         );
 
-        if (aiRes.ok) {
+        if (!aiRes.ok) { console.error('TAROT_GEMINI_HTTP:', aiRes.status, await aiRes.text()); } else {
           const aiJson = await aiRes.json();
           const parts = Array.isArray(aiJson?.candidates?.[0]?.content?.parts)
             ? aiJson.candidates[0].content.parts
@@ -239,7 +239,7 @@ export async function POST(req: NextRequest) {
           }
         }
       } catch {
-        // Оставляем базовую трактовку при сетевом сбое
+        console.error('TAROT_GEMINI_ERR:', 'fetch_or_parse_failed');
       }
     }
 
