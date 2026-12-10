@@ -3,8 +3,6 @@ const GEMINI_FALLBACK_MODELS = [
   'gemini-flash-lite-latest',
 ];
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 type GeminiPart = {
   text?: string;
   inlineData?: unknown;
@@ -40,7 +38,6 @@ async function callGroqFallback(init?: RequestInit): Promise<Response | null> {
     return null;
   }
 
-  // Текстовая модель Groq не принимает картинки (например, разбор скриншотов)
   const hasImage = (parsed.contents ?? []).some((c) =>
     (c.parts ?? []).some((p) => Boolean(p.inlineData || p.inline_data))
   );
@@ -97,6 +94,7 @@ async function callGroqFallback(init?: RequestInit): Promise<Response | null> {
         Authorization: `Bearer ${groqKey}`,
       },
       body: JSON.stringify(groqBody),
+      signal: AbortSignal.timeout(25000),
     });
 
     if (!groqRes.ok) {
@@ -114,23 +112,17 @@ async function callGroqFallback(init?: RequestInit): Promise<Response | null> {
 
     console.info('[Groq Fallback] Success via llama-3.3-70b-versatile');
 
-    // Возвращаем ответ в точном формате Gemini API
-    const geminiShaped = {
-      candidates: [
-        {
-          content: {
-            parts: [{ text }],
-          },
-        },
-      ],
-    };
-
-    return new Response(JSON.stringify(geminiShaped), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text }] } }],
+      }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
   } catch (err) {
-    console.warn('[Groq Fallback] Network error:', err);
+    console.warn('[Groq Fallback] Error:', err);
     return null;
   }
 }
@@ -148,37 +140,28 @@ export async function fetchGeminiWithFallback(
       `/models/${model}:generateContent`
     );
 
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const res = await fetch(targetUrl, init);
-        if (res.ok) {
-          return res;
-        }
+    try {
+      const res = await fetch(targetUrl, {
+        ...init,
+        signal: AbortSignal.timeout(8000),
+      });
 
-        lastRes = res;
-        console.warn(
-          `[Gemini Fallback] ${model} (attempt ${attempt + 1}) returned HTTP ${res.status}`
-        );
+      if (res.ok) {
+        return res;
+      }
 
-        if (res.status === 400 || res.status === 401 || res.status === 403) {
-          break;
-        }
+      lastRes = res;
+      console.warn(`[Gemini Fallback] ${model} returned HTTP ${res.status}`);
 
-        if (res.status === 503 && attempt === 0) {
-          await sleep(1000);
-          continue;
-        }
-
-        break;
-      } catch (err) {
-        lastErr = err;
-        console.warn(`[Gemini Fallback] ${model} network error, switching...`);
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
         break;
       }
+    } catch (err) {
+      lastErr = err;
+      console.warn(`[Gemini Fallback] ${model} timeout/error, switching...`);
     }
   }
 
-  // Если Gemini недоступен — автоматически переключаемся на Groq
   const groqRes = await callGroqFallback(init);
   if (groqRes) {
     return groqRes;
