@@ -123,9 +123,18 @@ export async function POST(req: NextRequest) {
       }
 
       const botToken = process.env.TELEGRAM_BOT_TOKEN;
-      let query = supabase.from('users').select('telegram_id, plan_code');
+      let query = supabase
+        .from('users')
+        .select('telegram_id, plan_code, subscription_expires_at');
       if (segment === 'free') query = query.eq('plan_code', 'free');
       if (segment === 'paid') query = query.neq('plan_code', 'free');
+      if (segment === 'expiring') {
+        const nowIso = new Date().toISOString();
+        const in3DaysIso = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+        query = query
+          .gt('subscription_expires_at', nowIso)
+          .lte('subscription_expires_at', in3DaysIso);
+      }
 
       const { data: recipients } = await query;
       const list = recipients || [];

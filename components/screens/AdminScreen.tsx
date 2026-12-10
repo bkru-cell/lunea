@@ -121,6 +121,17 @@ function formatMonthTitle(ym: string): string {
   return d.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
 }
 
+function formatMonthRange(ym: string): string {
+  const [y, m] = ym.split('-').map(Number);
+  const startY = String(y).slice(-2);
+  const startM = String(m || 1).padStart(2, '0');
+  const nextMNum = m === 12 ? 1 : (m || 1) + 1;
+  const nextYNum = m === 12 ? y + 1 : y;
+  const endY = String(nextYNum).slice(-2);
+  const endM = String(nextMNum).padStart(2, '0');
+  return `01.${startM}.${startY} — 01.${endM}.${endY}`;
+}
+
 function toInputDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
     d.getDate()
@@ -162,7 +173,7 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
 
   // Рассылка
   const [broadcastText, setBroadcastText] = useState('');
-  const [segment, setSegment] = useState<'all' | 'free' | 'paid'>('all');
+  const [segment, setSegment] = useState<'all' | 'free' | 'paid' | 'expiring'>('all');
   const [sending, setSending] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
@@ -487,14 +498,14 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           adminTelegramId: getAdminTelegramId(),
-          action: 'broadcast',
+          action: 'send_broadcast',
           segment,
           text: broadcastText.trim(),
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || 'Ошибка рассылки');
-      setStatusMsg(`Отправлено: ${data.sent ?? 0}, ошибок: ${data.failed ?? 0}`);
+      setStatusMsg(`Отправлено: ${data.sentCount ?? data.sent ?? 0}`);
       setBroadcastText('');
     } catch (e: unknown) {
       setStatusMsg(e instanceof Error ? e.message : 'Ошибка рассылки');
@@ -530,23 +541,23 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
         ))}
       </div>
       {period === 'custom' && (
-        <div className="grid grid-cols-2 gap-2">
-          <label className="text-[10px] text-[#9DA3C2] space-y-1">
+        <div className="grid grid-cols-2 gap-2.5">
+          <label className="min-w-0 block text-[10px] text-[#9DA3C2] space-y-1">
             <span>От</span>
             <input
               type="date"
               value={customFrom}
               onChange={(e) => setCustomFrom(e.target.value)}
-              className="w-full rounded-xl bg-[#0B0D1E] border border-white/15 px-2.5 py-2 text-xs text-[#F7F5F0]"
+              className="w-full min-w-0 max-w-full box-border rounded-xl bg-[#0B0D1E] border border-white/15 px-2 py-2 text-[11px] text-[#F7F5F0]"
             />
           </label>
-          <label className="text-[10px] text-[#9DA3C2] space-y-1">
+          <label className="min-w-0 block text-[10px] text-[#9DA3C2] space-y-1">
             <span>До</span>
             <input
               type="date"
               value={customTo}
               onChange={(e) => setCustomTo(e.target.value)}
-              className="w-full rounded-xl bg-[#0B0D1E] border border-white/15 px-2.5 py-2 text-xs text-[#F7F5F0]"
+              className="w-full min-w-0 max-w-full box-border rounded-xl bg-[#0B0D1E] border border-white/15 px-2 py-2 text-[11px] text-[#F7F5F0]"
             />
           </label>
         </div>
@@ -765,19 +776,24 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
               </div>
 
               {period === 'months' && (
-                <div className="lunea-card rounded-2xl p-3.5 space-y-2">
-                  <p className="text-xs font-semibold text-[#F7F5F0]">
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-[#F7F5F0] px-1">
                     Динамика по месяцам (с 01 по 01)
                   </p>
                   {flowStats.months.map(([mk, val]) => (
                     <div
                       key={mk}
-                      className="flex items-center justify-between text-xs py-1.5 border-b border-white/5 last:border-0"
+                      className="lunea-card rounded-2xl p-3.5 border border-white/10 flex items-center justify-between gap-2"
                     >
-                      <span className="text-[#F7F5F0] capitalize">
-                        {formatMonthTitle(mk)}
-                      </span>
-                      <div className="flex items-center gap-2.5">
+                      <div>
+                        <p className="text-sm font-semibold text-[#F7F5F0] capitalize">
+                          {formatMonthTitle(mk)}
+                        </p>
+                        <p className="text-[11px] text-[#9DA3C2]">
+                          {formatMonthRange(mk)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs shrink-0">
                         <span className="text-emerald-300">+{val.plusUsers} кл.</span>
                         <span className="text-[#E6C27A]">+{val.plusSubs} подп.</span>
                         <span className="text-rose-300">-{val.minusSubs} ух.</span>
@@ -855,27 +871,33 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
                 </div>
               </div>
 
-              <div className="lunea-card rounded-2xl p-3.5 space-y-2">
-                <p className="text-xs font-semibold text-[#F7F5F0]">
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-[#F7F5F0] px-1">
                   Доход по месяцам (с 01 по 01 число)
                 </p>
                 {revenueStats.months.length === 0 ? (
-                  <p className="text-xs text-[#9DA3C2]">Оплат пока нет</p>
+                  <div className="lunea-card rounded-2xl p-3.5 text-xs text-[#9DA3C2]">
+                    Оплат пока нет
+                  </div>
                 ) : (
                   revenueStats.months.map(([mk, val]) => (
                     <div
                       key={mk}
-                      className="flex items-center justify-between text-xs py-1.5 border-b border-white/5 last:border-0"
+                      className="lunea-card rounded-2xl p-3.5 border border-white/10 flex items-center justify-between gap-3"
                     >
-                      <div>
-                        <p className="text-[#F7F5F0] capitalize">{formatMonthTitle(mk)}</p>
-                        <p className="text-[10px] text-[#9DA3C2]">{val.count} оплат</p>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#F7F5F0] capitalize">
+                          {formatMonthTitle(mk)}
+                        </p>
+                        <p className="text-[11px] text-[#9DA3C2] mt-0.5">
+                          {formatMonthRange(mk)} · {val.count} оплат
+                        </p>
                       </div>
-                      <div className="text-right">
-                        <p className="font-semibold text-[#E6C27A]">
+                      <div className="text-right shrink-0">
+                        <p className="text-base font-bold text-[#E6C27A]">
                           {val.byn.toFixed(2)} BYN
                         </p>
-                        <p className="text-[10px] text-[#9DA3C2]">
+                        <p className="text-[11px] text-[#9DA3C2]">
                           ≈ {Math.round(val.rub)} ₽
                         </p>
                       </div>
@@ -985,12 +1007,13 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
               <h3 className="text-sm font-semibold text-[#F7F5F0]">
                 Рассылка в Telegram
               </h3>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 {(
                   [
                     { key: 'all', label: 'Всем' },
                     { key: 'free', label: 'Бесплатным' },
                     { key: 'paid', label: 'Платным' },
+                    { key: 'expiring', label: '⏳ Истекают ≤ 3 дня' },
                   ] as const
                 ).map((s) => (
                   <button
