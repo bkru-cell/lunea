@@ -133,21 +133,23 @@ export default function LuneaHomePage() {
             <button
               type="button"
               onClick={() => setPricingOpen(true)}
-              className="text-[11px] px-2.5 py-1 rounded-full bg-[#E6C27A]/10 border border-[#E6C27A]/30 text-[#E6C27A] whitespace-nowrap"
+              className="h-8 px-3 rounded-full inline-flex items-center justify-center gap-1 bg-[#E6C27A]/10 border border-[#E6C27A]/30 text-[#E6C27A] text-[11px] font-medium leading-none whitespace-nowrap"
             >
-              ✦{' '}
-              {({
-                free: 'Базовый',
-                sos: 'Пакет',
-                week: '7 дней',
-                month: '1 месяц',
-                year: '1 год',
-              } as Record<string, string>)[user.plan_code] || 'Базовый'}
+              <span>✦</span>
+              <span>
+                {({
+                  free: 'Базовый',
+                  sos: 'Пакет',
+                  week: '7 дней',
+                  month: '1 месяц',
+                  year: '1 год',
+                } as Record<string, string>)[user.plan_code] || 'Базовый'}
+              </span>
             </button>
             <button
               type="button"
               onClick={() => setPricingOpen(true)}
-              className="text-[11px] px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/15 text-[#F7F5F0] whitespace-nowrap"
+              className="h-8 px-3 rounded-full inline-flex items-center justify-center bg-[#E6C27A]/10 border border-[#E6C27A]/30 text-[#E6C27A] text-[11px] font-medium leading-none whitespace-nowrap"
               title="Остаток глубоких разборов"
             >
               {['week', 'month', 'year'].includes(user.plan_code)
