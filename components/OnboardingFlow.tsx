@@ -55,6 +55,11 @@ export default function OnboardingFlow({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const step1Valid =
+    displayName.trim().length > 0 &&
+    birthDate.trim().length > 0 &&
+    birthCity.trim().length > 0;
+
   const handleFinish = async () => {
     setLoading(true);
     setError('');
@@ -64,10 +69,10 @@ export default function OnboardingFlow({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           userId: user.id,
-          displayName,
+          displayName: displayName.trim(),
           birthDate,
           birthTime,
-          birthCity,
+          birthCity: birthCity.trim(),
           mainFocus,
         }),
       });
@@ -113,57 +118,68 @@ export default function OnboardingFlow({
               </p>
             </div>
 
-            <div className="lunea-card rounded-2xl p-4 space-y-4">
+            <div className="lunea-card rounded-2xl p-4 space-y-4 overflow-hidden">
               <div>
                 <label className="block text-xs text-[#9DA3C2] mb-1.5">
-                  Как тебя называть?
+                  Как тебя называть?{' '}
+                  <span className="text-[#E6C27A] font-semibold">*</span>
                 </label>
                 <input
                   type="text"
+                  required
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Например, Алина"
-                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 px-3.5 py-2.5 text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
+                  className="block w-full min-w-0 max-w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 px-3.5 py-2.5 text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
                 />
               </div>
 
               <div>
                 <label className="block text-xs text-[#9DA3C2] mb-1.5">
-                  Дата рождения
+                  Дата рождения{' '}
+                  <span className="text-[#E6C27A] font-semibold">*</span>
                 </label>
                 <input
                   type="date"
+                  required
                   value={birthDate}
                   onChange={(e) => setBirthDate(e.target.value)}
-                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 px-3.5 py-2.5 text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
+                  className="block w-full min-w-0 max-w-full appearance-none rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 px-3.5 py-2.5 text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-[#9DA3C2] mb-1.5">
-                    Время <span className="opacity-60">(опц.)</span>
-                  </label>
-                  <input
-                    type="time"
-                    value={birthTime}
-                    onChange={(e) => setBirthTime(e.target.value)}
-                    className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-[#9DA3C2] mb-1.5">
-                    Город <span className="opacity-60">(опц.)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={birthCity}
-                    onChange={(e) => setBirthCity(e.target.value)}
-                    placeholder="Москва"
-                    className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs text-[#9DA3C2] mb-1.5">
+                  Город рождения{' '}
+                  <span className="text-[#E6C27A] font-semibold">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={birthCity}
+                  onChange={(e) => setBirthCity(e.target.value)}
+                  placeholder="Например, Минск"
+                  className="block w-full min-w-0 max-w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 px-3.5 py-2.5 text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
+                />
               </div>
+
+              <div>
+                <label className="block text-xs text-[#9DA3C2] mb-1.5">
+                  Время рождения{' '}
+                  <span className="opacity-60">(необязательно)</span>
+                </label>
+                <input
+                  type="time"
+                  value={birthTime}
+                  onChange={(e) => setBirthTime(e.target.value)}
+                  className="block w-full min-w-0 max-w-full appearance-none rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3.5 py-2.5 text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
+                />
+              </div>
+
+              <p className="text-[11px] text-[#9DA3C2]/80 pt-1">
+                <span className="text-[#E6C27A]">*</span> — обязательные поля
+                для точного астро-профиля
+              </p>
             </div>
           </div>
         )}
@@ -275,7 +291,7 @@ export default function OnboardingFlow({
         {step < 3 ? (
           <button
             type="button"
-            disabled={step === 1 && (!displayName.trim() || !birthDate)}
+            disabled={step === 1 && !step1Valid}
             onClick={() => setStep((prev) => (prev === 1 ? 2 : 3))}
             className="flex-1 py-3.5 rounded-2xl lunea-gold-btn text-sm disabled:opacity-40"
           >

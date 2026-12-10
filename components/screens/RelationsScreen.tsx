@@ -832,7 +832,7 @@ export default function RelationsScreen({
                     value={partnerName}
                     onChange={(e) => setPartnerName(e.target.value)}
                     placeholder="Например, Артём"
-                    className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                    className="block w-full min-w-0 max-w-full appearance-none rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2.5 text-xs text-[#F7F5F0] disabled:opacity-60"
                   />
                 </div>
 
@@ -846,7 +846,7 @@ export default function RelationsScreen({
                     disabled={compatLoading}
                     value={partnerBirthDate}
                     onChange={(e) => setPartnerBirthDate(e.target.value)}
-                    className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                    className="block w-full min-w-0 max-w-full appearance-none rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2.5 text-xs text-[#F7F5F0] disabled:opacity-60"
                   />
                 </div>
 
@@ -860,7 +860,7 @@ export default function RelationsScreen({
                       disabled={compatLoading}
                       value={partnerBirthTime}
                       onChange={(e) => setPartnerBirthTime(e.target.value)}
-                      className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                      className="block w-full min-w-0 max-w-full appearance-none rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2.5 text-xs text-[#F7F5F0] disabled:opacity-60"
                     />
                   </div>
                   <div>
@@ -873,7 +873,7 @@ export default function RelationsScreen({
                       value={partnerBirthCity}
                       onChange={(e) => setPartnerBirthCity(e.target.value)}
                       placeholder="Минск"
-                      className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                      className="block w-full min-w-0 max-w-full appearance-none rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2.5 text-xs text-[#F7F5F0] disabled:opacity-60"
                     />
                   </div>
                 </div>
@@ -918,7 +918,7 @@ export default function RelationsScreen({
                         ? '👩 Женщина 1'
                         : '👩 Женщина'}
                   </p>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-2">
                     <div>
                       <label className="block text-[11px] text-[#9DA3C2] mb-1">
                         Имя
@@ -934,7 +934,7 @@ export default function RelationsScreen({
                             ? 'Например, Артём'
                             : 'Например, Аня'
                         }
-                        className="w-full rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-2.5 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                        className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
                       />
                     </div>
                     <div>
@@ -947,18 +947,18 @@ export default function RelationsScreen({
                         disabled={compatLoading}
                         value={womanBirthDate}
                         onChange={(e) => setWomanBirthDate(e.target.value)}
-                        className="w-full rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-2.5 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                        className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
                       />
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-2">
                     <input
                       type="time"
                       disabled={compatLoading}
                       value={womanBirthTime}
                       onChange={(e) => setWomanBirthTime(e.target.value)}
                       placeholder="Время (опц.)"
-                      className="w-full rounded-lg bg-[#141833] border border-white/10 px-2.5 py-1.5 text-[11px] text-[#F7F5F0] disabled:opacity-60"
+                      className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-white/10 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
                     />
                     <input
                       type="text"
@@ -966,7 +966,7 @@ export default function RelationsScreen({
                       value={womanBirthCity}
                       onChange={(e) => setWomanBirthCity(e.target.value)}
                       placeholder="Город (опц.)"
-                      className="w-full rounded-lg bg-[#141833] border border-white/10 px-2.5 py-1.5 text-[11px] text-[#F7F5F0] disabled:opacity-60"
+                      className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-white/10 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
                     />
                   </div>
                 </div>
@@ -980,7 +980,7 @@ export default function RelationsScreen({
                         ? '👨 Мужчина 2'
                         : '👨 Мужчина'}
                   </p>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-2">
                     <div>
                       <label className="block text-[11px] text-[#9DA3C2] mb-1">
                         Имя
@@ -996,7 +996,7 @@ export default function RelationsScreen({
                             ? 'Например, Маша'
                             : 'Например, Дима'
                         }
-                        className="w-full rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-2.5 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                        className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
                       />
                     </div>
                     <div>
@@ -1009,18 +1009,18 @@ export default function RelationsScreen({
                         disabled={compatLoading}
                         value={manBirthDate}
                         onChange={(e) => setManBirthDate(e.target.value)}
-                        className="w-full rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-2.5 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
+                        className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
                       />
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-2">
                     <input
                       type="time"
                       disabled={compatLoading}
                       value={manBirthTime}
                       onChange={(e) => setManBirthTime(e.target.value)}
                       placeholder="Время (опц.)"
-                      className="w-full rounded-lg bg-[#141833] border border-white/10 px-2.5 py-1.5 text-[11px] text-[#F7F5F0] disabled:opacity-60"
+                      className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-white/10 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
                     />
                     <input
                       type="text"
@@ -1028,7 +1028,7 @@ export default function RelationsScreen({
                       value={manBirthCity}
                       onChange={(e) => setManBirthCity(e.target.value)}
                       placeholder="Город (опц.)"
-                      className="w-full rounded-lg bg-[#141833] border border-white/10 px-2.5 py-1.5 text-[11px] text-[#F7F5F0] disabled:opacity-60"
+                      className="block w-full min-w-0 max-w-full appearance-none rounded-lg bg-[#141833] border border-white/10 px-3 py-2 text-xs text-[#F7F5F0] disabled:opacity-60"
                     />
                   </div>
                 </div>
