@@ -133,12 +133,26 @@ export default function LuneaHomePage() {
             <button
               type="button"
               onClick={() => setPricingOpen(true)}
-              className="text-[11px] px-2.5 py-1 rounded-full bg-[#E6C27A]/10 border border-[#E6C27A]/30 text-[#E6C27A]"
+              className="text-[11px] px-2.5 py-1 rounded-full bg-[#E6C27A]/10 border border-[#E6C27A]/30 text-[#E6C27A] whitespace-nowrap"
             >
               ✦{' '}
-              {user.plan_code === 'free'
-                ? `${totalDeepReadings} разбор`
-                : user.plan_code.toUpperCase()}
+              {({
+                free: 'Базовый',
+                sos: 'Пакет',
+                week: '7 дней',
+                month: '1 месяц',
+                year: '1 год',
+              } as Record<string, string>)[user.plan_code] || 'Базовый'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPricingOpen(true)}
+              className="text-[11px] px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/15 text-[#F7F5F0] whitespace-nowrap"
+              title="Остаток глубоких разборов"
+            >
+              {['week', 'month', 'year'].includes(user.plan_code)
+                ? '∞'
+                : `${totalDeepReadings} разб.`}
             </button>
             <button
               type="button"

@@ -83,6 +83,15 @@ export default function PlanInfoModal({
   totalReadings,
   onOpenPricing,
 }: PlanInfoModalProps) {
+  React.useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
+
   if (!open) return null;
 
   const code = String(user.plan_code || 'free').toLowerCase();
@@ -104,7 +113,7 @@ export default function PlanInfoModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-3xl bg-[#141833] border border-[#E6C27A]/40 p-5 space-y-4 max-h-[85vh] overflow-y-auto"
+        className="w-full max-w-md rounded-3xl bg-[#141833] border border-[#E6C27A]/40 p-5 space-y-4 max-h-[85vh] overflow-y-auto overscroll-contain"
       >
         <div className="flex items-start justify-between gap-2">
           <div>

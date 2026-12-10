@@ -62,6 +62,15 @@ export default function PricingModal({
   const [buyingKey, setBuyingKey] = useState<PlanOfferKey | null>(null);
   const [error, setError] = useState('');
 
+  React.useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
+
   if (!open) return null;
 
   const handleBuy = async (offerKey: PlanOfferKey) => {
@@ -90,7 +99,7 @@ export default function PricingModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-3xl bg-[#141833] border border-[#E6C27A]/40 p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div className="w-full max-w-md rounded-3xl bg-[#141833] border border-[#E6C27A]/40 p-5 space-y-4 max-h-[90vh] overflow-y-auto overscroll-contain">
         <div className="flex items-start justify-between gap-2">
           <div>
             <span className="text-[10px] uppercase tracking-[0.25em] text-[#E6C27A]">

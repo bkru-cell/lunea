@@ -325,7 +325,7 @@ export default function ProfileScreen({
               <span className="text-[10px] text-[#E6C27A]/80">инфо ›</span>
             </div>
             <p className="text-sm font-semibold text-[#E6C27A] mt-0.5">
-              {user.plan_code.toUpperCase()}
+              {({ free: 'Базовый', sos: 'Пакет', week: '7 дней', month: '1 месяц', year: '1 год' } as Record<string, string>)[user.plan_code] || 'Базовый'}
             </p>
           </button>
           <div className="rounded-2xl bg-[#0B0D1E]/80 border border-white/10 p-3">
@@ -343,7 +343,7 @@ export default function ProfileScreen({
           onClick={onOpenPricing}
           className="w-full py-3 rounded-full lunea-gold-btn text-xs"
         >
-          Тарифы и SOS-пакеты ✨
+          Тарифы и пакеты ✨
         </button>
       </section>
 
