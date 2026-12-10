@@ -43,6 +43,37 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+
+    if (body?.userId && body.userId !== '00000000-0000-0000-0000-000000000001') {
+      try {
+        const supabaseCheck = getSupabaseAdminClient();
+        const { data: u } = await supabaseCheck
+          .from('users')
+          .select('is_admin, plan_code, subscription_expires_at, companion_messages_used')
+          .eq('id', body.userId)
+          .maybeSingle();
+
+        if (u && !u.is_admin) {
+          const hasActiveSub =
+            ['week', 'month', 'year'].includes(String(u.plan_code || '')) &&
+            Boolean(u.subscription_expires_at) &&
+            new Date(u.subscription_expires_at).getTime() > Date.now();
+
+          if (!hasActiveSub && Number(u.companion_messages_used || 0) >= 5) {
+            return NextResponse.json(
+              {
+                error:
+                  'Бесплатные 5 сообщений в «Подружке 24/7» закончились. Оформи любую подписку для безлимитного общения ✨',
+                limitReached: true,
+              },
+              { status: 402 }
+            );
+          }
+        }
+      } catch {
+        // Не блокируем чат при временной ошибке БД
+      }
+    }
     const { userId, message, moodTag, memory } = body || {};
 
     if (!message || !String(message).trim()) {

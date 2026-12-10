@@ -23,6 +23,14 @@ export default function ProfileScreen({
   onOpenAdmin,
 }: ProfileScreenProps) {
   const [planInfoOpen, setPlanInfoOpen] = useState(false);
+  const [referralsCount, setReferralsCount] = useState<number>(0);
+
+  React.useEffect(() => {
+    fetch(/api/referrals?userId= + encodeURIComponent(user.id))
+      .then((r) => r.json())
+      .then((d) => { if (typeof d?.count === 'number') setReferralsCount(d.count); })
+      .catch(() => {});
+  }, [user.id]);
   const [copiedRef, setCopiedRef] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -130,6 +138,19 @@ export default function ProfileScreen({
     await navigator.clipboard?.writeText(refLink).catch(() => {});
     setCopiedRef(true);
     setTimeout(() => setCopiedRef(false), 2000);
+  };
+
+  const handleShareTelegram = () => {
+    const shareText = encodeURIComponent(
+      'Лови приглашение в LUNÉA 🌙 Разборы переписок, Таро, натальная карта и Подружка 24/7 — по моей ссылке нам обеим дадут +2 бесплатных разбора ✨'
+    );
+    const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(refLink)}&text=${shareText}`;
+    const tg = (window as unknown as { Telegram?: { WebApp?: { openTelegramLink?: (u: string) => void } } }).Telegram?.WebApp;
+    if (tg?.openTelegramLink) {
+      tg.openTelegramLink(shareUrl);
+    } else {
+      window.open(shareUrl, '_blank');
+    }
   };
 
   const handleDeleteFact = async (idx: number) => {
@@ -409,14 +430,26 @@ export default function ProfileScreen({
       {/* Реферальная ссылка */}
       <section className="lunea-card rounded-3xl p-4 space-y-3">
         <div>
-          <h3 className="text-sm font-semibold text-[#F7F5F0]">
-            Пригласи подругу 🎁
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-[#F7F5F0]">
+              Пригласи подругу 🎁
+            </h3>
+            <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#E6C27A]/15 border border-[#E6C27A]/30 text-[#E6C27A]">
+              Приглашено: {referralsCount}
+            </span>
+          </div>
           <p className="text-xs text-[#9DA3C2] mt-1 leading-relaxed">
-            Поделись ссылкой — когда подруга зайдёт и пройдёт онбординг, обе
-            получите бонус к глубоким разборам.
+            Поделись ссылкой — когда подруга зайдёт в LUNÉA, вы обе получите по
+            +2 глубоких разбора бесплатно.
           </p>
         </div>
+        <button
+          type="button"
+          onClick={handleShareTelegram}
+          className="w-full py-2.5 rounded-full lunea-gold-btn text-xs font-semibold"
+        >
+          Поделиться в Telegram ✨
+        </button>
         <div className="flex items-center gap-2">
           <input
             type="text"

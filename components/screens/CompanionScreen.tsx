@@ -122,7 +122,7 @@ export default function CompanionScreen({
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-base font-semibold text-[#F7F5F0]">
-              AI-Компаньон 24/7
+              Подружка 24/7
             </h2>
             <p className="text-[11px] text-[#9DA3C2]">
               Помнит твой контекст ·{' '}
