@@ -26,7 +26,7 @@ export default function ProfileScreen({
   const [referralsCount, setReferralsCount] = useState<number>(0);
 
   React.useEffect(() => {
-    fetch(/api/referrals?userId= + encodeURIComponent(user.id))
+    fetch('/api/referrals?userId=' + encodeURIComponent(user.id))
       .then((r) => r.json())
       .then((d) => { if (typeof d?.count === 'number') setReferralsCount(d.count); })
       .catch(() => {});
