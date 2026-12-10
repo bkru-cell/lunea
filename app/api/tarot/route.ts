@@ -179,7 +179,7 @@ export async function POST(req: NextRequest) {
           .join('\n');
 
         const aiRes = await fetch(
-          `[https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=$](https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=$){encodeURIComponent(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(
             geminiKey
           )}`,
           {
