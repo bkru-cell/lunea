@@ -58,3 +58,12 @@ input, textarea, select {
   font-size: 16px !important;
 }
 .lunea-kb-open { padding-bottom: 45vh !important; }
+
+/* lunea-kb-nav-hide */
+input, textarea, select {
+  scroll-margin-top: 96px;
+}
+
+body.lunea-kb-open nav {
+  display: none !important;
+}

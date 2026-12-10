@@ -47,9 +47,12 @@ export function KeyboardScrollFix() {
         activeScroller = scroller;
       }
 
-      setTimeout(() => {
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 320);
+      const scrollUp = () => {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+
+      setTimeout(scrollUp, 150);
+      setTimeout(scrollUp, 380);
     };
 
     const onFocusOut = () => {
