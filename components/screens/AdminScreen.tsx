@@ -155,6 +155,8 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
   const [editFree, setEditFree] = useState(0);
   const [editPaid, setEditPaid] = useState(0);
   const [editNotes, setEditNotes] = useState('');
+  const [recordPayment, setRecordPayment] = useState(false);
+  const [paymentAmountByn, setPaymentAmountByn] = useState('14.99');
   const [savingClient, setSavingClient] = useState(false);
   const [clientSaveMsg, setClientSaveMsg] = useState('');
 
@@ -264,6 +266,8 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
     setEditFree(Number(u.free_deep_readings_left || 0));
     setEditPaid(Number(u.paid_deep_readings_left || 0));
     setEditNotes(u.crm_notes || '');
+    setRecordPayment(false);
+    setPaymentAmountByn(code === 'sos' ? '4.99' : code === 'week' ? '7.99' : code === 'year' ? '89.99' : '14.99');
     setClientSaveMsg('');
   };
 
@@ -283,6 +287,8 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
           free_deep_readings_left: Number(editFree || 0),
           paid_deep_readings_left: Number(editPaid || 0),
           crm_notes: editNotes,
+          record_payment: recordPayment,
+          payment_amount_byn: recordPayment ? Number(paymentAmountByn || 0) : 0,
         }),
       });
       const data = await res.json();
@@ -290,7 +296,15 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
       const updated = data.user as AdminUserRow;
       setUsers((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
       setSelectedUser(updated);
-      setClientSaveMsg('Изменения сохранены ✓');
+      if (data.order) {
+        setOrders((prev) => [data.order as AdminOrderRow, ...prev]);
+      }
+      setRecordPayment(false);
+      setClientSaveMsg(
+        data.order
+          ? 'Сохранено и записано в доход ✓'
+          : 'Изменения сохранены ✓'
+      );
     } catch (e: unknown) {
       setClientSaveMsg(e instanceof Error ? e.message : 'Ошибка');
     } finally {
@@ -1086,9 +1100,10 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
                     onChange={(e) => {
                       const v = e.target.value;
                       setEditPlan(v);
-                      if (v === 'week') setEditDays(7);
-                      if (v === 'month') setEditDays(30);
-                      if (v === 'year') setEditDays(365);
+                      if (v === 'sos') setPaymentAmountByn('4.99');
+                      if (v === 'week') { setEditDays(7); setPaymentAmountByn('7.99'); }
+                      if (v === 'month') { setEditDays(30); setPaymentAmountByn('14.99'); }
+                      if (v === 'year') { setEditDays(365); setPaymentAmountByn('89.99'); }
                     }}
                     className="w-full rounded-xl bg-[#141833] border border-white/15 px-2.5 py-2 text-xs text-[#F7F5F0]"
                   >
@@ -1151,6 +1166,31 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
                   className="w-full rounded-xl bg-[#141833] border border-white/15 px-2.5 py-2 text-xs text-[#F7F5F0]"
                 />
               </label>
+
+              <div className="rounded-xl bg-[#141833]/90 border border-white/10 p-2.5 space-y-2">
+                <label className="flex items-center gap-2 text-xs text-[#F7F5F0] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={recordPayment}
+                    onChange={(e) => setRecordPayment(e.target.checked)}
+                    className="rounded accent-[#E6C27A]"
+                  />
+                  <span>Записать в доход (оплата напрямую)</span>
+                </label>
+                {recordPayment && (
+                  <label className="block text-[10px] text-[#9DA3C2] space-y-1">
+                    <span>Сумма оплаты (BYN)</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={paymentAmountByn}
+                      onChange={(e) => setPaymentAmountByn(e.target.value)}
+                      className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/40 px-2.5 py-2 text-xs text-[#F7F5F0]"
+                    />
+                  </label>
+                )}
+              </div>
 
               {clientSaveMsg && (
                 <p className="text-xs text-emerald-300">{clientSaveMsg}</p>

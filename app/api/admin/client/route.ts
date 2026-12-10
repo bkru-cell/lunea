@@ -66,7 +66,33 @@ export async function POST(req: NextRequest) {
 
     if (error) throw error;
 
-    return NextResponse.json({ ok: true, user: updatedUser });
+    let createdOrder = null;
+    const recordPayment = Boolean(body?.record_payment);
+    const amountByn = Number(body?.payment_amount_byn || 0);
+
+    if (recordPayment && amountByn > 0) {
+      const amountRub = Math.round(amountByn * 28);
+      const { data: orderRow } = await supabase
+        .from('orders')
+        .insert({
+          user_id: userId,
+          plan_code: updatedUser.plan_code || body.plan_code || 'sos',
+          amount_rub: amountRub,
+          currency: 'BYN',
+          status: 'paid',
+          provider: 'manual',
+          metadata: {
+            title: 'Ручная оплата',
+            amount_byn: amountByn,
+            amount_rub: amountRub,
+          },
+        })
+        .select('*')
+        .single();
+      createdOrder = orderRow || null;
+    }
+
+    return NextResponse.json({ ok: true, user: updatedUser, order: createdOrder });
   } catch (err: unknown) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Update error' },
