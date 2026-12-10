@@ -402,7 +402,25 @@ export default function RelationsScreen({
         body: JSON.stringify(payload),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Ошибка расчёта');
+      if (res.status === 402 || data?.limitReached) {
+          onOpenPaywall();
+          throw new Error(data.error || 'Бесплатные разборы закончились');
+        }
+        if (!res.ok) throw new Error(data.error || 'Ошибка расчёта');
+
+        const hasActiveSub =
+          ['week', 'month', 'year'].includes(String(user.plan_code || '')) &&
+          Boolean(user.subscription_expires_at) &&
+          new Date(user.subscription_expires_at!).getTime() > Date.now();
+        if (!hasActiveSub && !user.is_admin) {
+          const freeLeft = Number(user.free_deep_readings_left || 0);
+          const paidLeft = Number(user.paid_deep_readings_left || 0);
+          onUserUpdate({
+            ...user,
+            free_deep_readings_left: freeLeft > 0 ? freeLeft - 1 : freeLeft,
+            paid_deep_readings_left: freeLeft > 0 ? paidLeft : Math.max(0, paidLeft - 1),
+          });
+        }
 
       if (isCustomPair) {
         setCurrentOtherPair(data.pair);

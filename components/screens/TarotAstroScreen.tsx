@@ -11,6 +11,8 @@ interface TarotAstroScreenProps {
   user: UserProfile;
   memory: UserMemory | null;
   onMemoryUpdate: (m: UserMemory) => void;
+  onUserUpdate?: (u: UserProfile) => void;
+  onOpenPaywall?: () => void;
   onDiscussInChat: (promptText: string) => void;
 }
 
@@ -172,9 +174,27 @@ export default function TarotAstroScreen({
   user,
   memory,
   onMemoryUpdate,
+  onUserUpdate,
+  onOpenPaywall,
   onDiscussInChat,
 }: TarotAstroScreenProps) {
   const [section, setSection] = useState<'tarot' | 'astro'>('tarot');
+
+  const decrementLocalCredit = () => {
+    if (!onUserUpdate || user.is_admin) return;
+    const hasActiveSub =
+      ['week', 'month', 'year'].includes(String(user.plan_code || '')) &&
+      Boolean(user.subscription_expires_at) &&
+      new Date(user.subscription_expires_at!).getTime() > Date.now();
+    if (hasActiveSub) return;
+    const freeLeft = Number(user.free_deep_readings_left || 0);
+    const paidLeft = Number(user.paid_deep_readings_left || 0);
+    onUserUpdate({
+      ...user,
+      free_deep_readings_left: freeLeft > 0 ? freeLeft - 1 : freeLeft,
+      paid_deep_readings_left: freeLeft > 0 ? paidLeft : Math.max(0, paidLeft - 1),
+    });
+  };
 
   // Состояние Таро
   const [selectedSpread, setSelectedSpread] = useState<SpreadKey>('between_us');
@@ -307,7 +327,12 @@ export default function TarotAstroScreen({
         }),
       });
       const data = await res.json();
+      if (res.status === 402 || data?.limitReached) {
+        onOpenPaywall?.();
+        return;
+      }
       if (res.ok) {
+        decrementLocalCredit();
         setSpreadTitle(data.spreadTitle);
         setCards(data.cards || []);
         setSynthesis(data.synthesis || '');
@@ -372,9 +397,14 @@ export default function TarotAstroScreen({
         }),
       });
       const data = await res.json();
+      if (res.status === 402 || data?.limitReached) {
+        onOpenPaywall?.();
+        throw new Error(data?.error || 'Бесплатные разборы закончились');
+      }
       if (!res.ok) {
         throw new Error(data?.error || 'Не удалось построить карту');
       }
+      decrementLocalCredit();
       if (isSelf) {
         setSelfChart(data.chart);
       } else {
