@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { CityAutocomplete } from './CityAutocomplete';
 
 interface PersonDataFieldsProps {
   name: string;
@@ -32,7 +33,7 @@ export default function PersonDataFields({
   onBirthTimeChange,
   birthCity,
   onBirthCityChange,
-  cityPlaceholder = 'Например, Беларусь, Минск',
+  cityPlaceholder = 'Например, Минск',
   requiredName = false,
   requiredDate = false,
   requiredCity = false,
@@ -107,7 +108,7 @@ export default function PersonDataFields({
         </div>
       </div>
 
-      {/* 3. Страна и город — длинный овал на всю ширину */}
+      {/* 3. Страна и город — автодополнение с регионом и координатами */}
       <div>
         <label className="block text-xs text-[#9DA3C2] mb-1.5 pl-3">
           Страна и город{' '}
@@ -117,12 +118,11 @@ export default function PersonDataFields({
             <span className="opacity-60">(опц.)</span>
           )}
         </label>
-        <input
-          type="text"
+        <CityAutocomplete
           required={requiredCity}
           disabled={disabled}
           value={birthCity}
-          onChange={(e) => onBirthCityChange(e.target.value)}
+          onChange={onBirthCityChange}
           placeholder={cityPlaceholder}
           className={pillBase}
         />

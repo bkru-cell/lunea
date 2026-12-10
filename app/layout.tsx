@@ -1,3 +1,12 @@
+import type { Viewport } from 'next';
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  interactiveWidget: 'resizes-content',
+};
 import type { Metadata } from 'next';
 import Script from 'next/script';
 import './globals.css';

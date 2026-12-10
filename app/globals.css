@@ -46,3 +46,14 @@ body {
 
 .lunea-ios-picker { -webkit-appearance: none; appearance: none; display: flex; align-items: center; justify-content: center; text-align: center; height: 100%; line-height: 1; }
 .lunea-ios-picker::-webkit-date-and-time-value { text-align: center; margin: 0 auto; }
+
+/* lunea-ios-keyboard-fix */
+html, body {
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+
+input, textarea, select {
+  font-size: 16px !important;
+}
