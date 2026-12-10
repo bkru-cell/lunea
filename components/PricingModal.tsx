@@ -14,35 +14,42 @@ interface PricingModalProps {
 const OFFERS: Array<{
   key: PlanOfferKey;
   badge?: string;
+  highlight?: boolean;
   title: string;
-  price: string;
+  priceByn: string;
+  priceSub: string;
   desc: string;
 }> = [
   {
     key: 'sos',
-    title: 'SOS-разбор',
-    price: '149 ₽',
-    desc: '+1 глубокий разбор переписки и ситуации прямо сейчас',
+    title: '5 разборов',
+    priceByn: '4.99 BYN',
+    priceSub: '~149 ₽ · 75 ⭐',
+    desc: 'Пакет не сгорает — натальная карта, совместимость, Таро или скриншот',
   },
   {
     key: 'week',
     title: 'Подписка на 7 дней',
-    price: '349 ₽',
-    desc: 'Безлимитные разборы скриншотов, Таро и Компаньон на неделю',
+    priceByn: '7.99 BYN',
+    priceSub: '~239 ₽ · 120 ⭐',
+    desc: 'Безлимитные разборы, совместимость, Таро и Компаньон на неделю',
   },
   {
     key: 'month',
-    badge: 'Популярный',
+    badge: 'Хит',
+    highlight: true,
     title: 'Подписка на 1 месяц',
-    price: '790 ₽',
+    priceByn: '14.99 BYN',
+    priceSub: '~449 ₽ · 220 ⭐',
     desc: 'Полный доступ ко всем раскладам, совместимости и Компаньону 24/7',
   },
   {
     key: 'year',
-    badge: 'Выгодно',
-    title: 'Подписка на год',
-    price: '4 990 ₽',
-    desc: 'Максимум поддержки и выгоды на весь год с LUNÉA',
+    badge: 'Выгода ~50%',
+    title: 'Подписка на 1 год',
+    priceByn: '89.99 BYN',
+    priceSub: '~2 690 ₽ · 1 350 ⭐',
+    desc: 'Максимум поддержки на весь год (~7.50 BYN / мес)',
   },
 ];
 
@@ -112,10 +119,14 @@ export default function PricingModal({
           {OFFERS.map((offer) => (
             <div
               key={offer.key}
-              className="rounded-2xl p-3.5 bg-[#0B0D1E]/85 border border-[#E6C27A]/20 flex items-center justify-between gap-3"
+              className={`rounded-2xl p-3.5 bg-[#0B0D1E]/85 border flex items-center justify-between gap-3 ${
+                offer.highlight
+                  ? 'border-[#E6C27A]/65 shadow-[0_0_20px_rgba(230,194,122,0.12)]'
+                  : 'border-[#E6C27A]/20'
+              }`}
             >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-sm font-semibold text-[#F7F5F0]">
                     {offer.title}
                   </span>
@@ -128,23 +139,25 @@ export default function PricingModal({
                 <p className="text-[11px] text-[#9DA3C2] leading-snug">
                   {offer.desc}
                 </p>
+                <p className="text-[10px] text-[#9DA3C2]/75">
+                  {offer.priceSub}
+                </p>
               </div>
 
               <button
                 type="button"
                 disabled={buyingKey !== null}
                 onClick={() => handleBuy(offer.key)}
-                className="px-3.5 py-2.5 rounded-xl lunea-gold-btn text-xs whitespace-nowrap shrink-0 disabled:opacity-50"
+                className="px-3.5 py-2.5 rounded-xl lunea-gold-btn text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
               >
-                {buyingKey === offer.key ? '...' : offer.price}
+                {buyingKey === offer.key ? '...' : offer.priceByn}
               </button>
             </div>
           ))}
         </div>
 
         <p className="text-[11px] text-[#9DA3C2] text-center">
-          Тестовая активация включена для проверки флоу; при деплое подключается
-          платёжный провайдер.
+          Пригласи подругу по своей ссылке — и вы обе получите по +2 разбора бесплатно.
         </p>
       </div>
     </div>

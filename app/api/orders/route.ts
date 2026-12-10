@@ -4,40 +4,50 @@ import { UserProfile } from '@/types/lunea';
 
 export type PlanOfferKey = 'sos' | 'week' | 'month' | 'year';
 
-const OFFERS: Record<
+export const OFFERS: Record<
   PlanOfferKey,
   {
     title: string;
+    priceByn: number;
     priceRub: number;
+    priceStars: number;
     planCode: 'sos' | 'week' | 'month' | 'year';
     days: number;
     sosCredits: number;
   }
 > = {
   sos: {
-    title: 'SOS-разбор',
+    title: 'Пакет 5 разборов',
+    priceByn: 4.99,
     priceRub: 149,
+    priceStars: 75,
     planCode: 'sos',
     days: 0,
-    sosCredits: 1,
+    sosCredits: 5,
   },
   week: {
     title: 'Подписка на 7 дней',
-    priceRub: 349,
+    priceByn: 7.99,
+    priceRub: 239,
+    priceStars: 120,
     planCode: 'week',
     days: 7,
     sosCredits: 0,
   },
   month: {
     title: 'Подписка на 1 месяц',
-    priceRub: 790,
+    priceByn: 14.99,
+    priceRub: 449,
+    priceStars: 220,
     planCode: 'month',
     days: 30,
     sosCredits: 0,
   },
   year: {
-    title: 'Подписка на год',
-    priceRub: 4990,
+    title: 'Подписка на 1 год',
+    priceByn: 89.99,
+    priceRub: 2690,
+    priceStars: 1350,
     planCode: 'year',
     days: 365,
     sosCredits: 0,
@@ -59,14 +69,19 @@ export async function POST(req: NextRequest) {
       telegram_id: 999000111,
       display_name: 'Алина',
       plan_code: 'free',
-      free_deep_readings_left: 0,
+      free_deep_readings_left: 5,
       paid_deep_readings_left: 0,
       companion_messages_used: 0,
     };
 
+    const currentExpiryMs = baseUser.subscription_expires_at
+      ? new Date(baseUser.subscription_expires_at).getTime()
+      : 0;
+    const baseMs = Math.max(Date.now(), Number.isFinite(currentExpiryMs) ? currentExpiryMs : 0);
+
     const expiresAt =
       offer.days > 0
-        ? new Date(Date.now() + offer.days * 24 * 60 * 60 * 1000).toISOString()
+        ? new Date(baseMs + offer.days * 24 * 60 * 60 * 1000).toISOString()
         : baseUser.subscription_expires_at || null;
 
     const updatedUser: UserProfile = {
@@ -90,10 +105,15 @@ export async function POST(req: NextRequest) {
           user_id: userId,
           plan_code: offer.planCode,
           amount_rub: offer.priceRub,
-          currency: 'RUB',
+          currency: 'BYN',
           status: 'paid',
           provider: 'test_instant',
-          metadata: { title: offer.title },
+          metadata: {
+            title: offer.title,
+            amount_byn: offer.priceByn,
+            amount_rub: offer.priceRub,
+            stars: offer.priceStars,
+          },
         });
 
         await supabase
