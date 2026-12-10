@@ -1,3 +1,4 @@
+import { KeyboardScrollFix } from '@/components/KeyboardScrollFix';
 import type { Viewport } from 'next';
 
 export const viewport: Viewport = {
@@ -30,6 +31,7 @@ export default function RootLayout({
         />
       </head>
       <body className="bg-[#0B0D1E] text-[#F7F5F0] antialiased selection:bg-[#E6C27A]/30">
+        <KeyboardScrollFix />
         {children}
       </body>
     </html>
