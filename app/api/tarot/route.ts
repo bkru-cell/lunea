@@ -18,13 +18,15 @@ const SPREAD_TITLES: Record<SpreadKey, string> = {
 };
 
 function pickCards(count: number, seedStr: string) {
-  const seed = seedStr.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const seed = seedStr
+    .split('')
+    .reduce((acc, ch, i) => acc + ch.charCodeAt(0) * (i + 1), 0);
   const pool = [...TAROT_DECK];
   const chosen = [];
 
   for (let i = 0; i < count && pool.length > 0; i++) {
     const idx =
-      (seed + i * 3 + Math.floor(Math.random() * pool.length)) % pool.length;
+      (seed + i * 7 + Math.floor(Math.random() * pool.length)) % pool.length;
     chosen.push(pool.splice(idx, 1)[0]);
   }
   return chosen;
@@ -37,6 +39,7 @@ export async function POST(req: NextRequest) {
       userId,
       spreadKey = 'between_us',
       question = '',
+      selectedIndices = [],
       userName = 'подруга',
     } = body || {};
 
@@ -44,26 +47,33 @@ export async function POST(req: NextRequest) {
       spreadKey in SPREAD_TITLES ? spreadKey : 'between_us';
     const cardCount = key === 'daily_advice' ? 1 : 3;
     const cleanQuestion = String(question || '').trim();
+    const indicesKey = Array.isArray(selectedIndices)
+      ? selectedIndices.join('-')
+      : '';
 
     const cards = pickCards(
       cardCount,
-      `${userId || ''}:${key}:${cleanQuestion}:${Date.now()}`
+      `${userId || ''}:${key}:${cleanQuestion}:${indicesKey}:${Date.now()}`
     );
 
     const positions =
       key === 'between_us'
         ? ['Твоя энергия', 'Его энергия', 'Точка напряжения и шанс']
         : key === 'his_motives'
-        ? ['Что видно снаружи', 'Что скрыто внутри', 'Куда это ведёт']
-        : key === 'choice_ahead'
-        ? [
-            'Путь спокойствия и ясности',
-            'Путь эмоций и риска',
-            'Главный ориентир',
-          ]
-        : key === 'custom_question'
-        ? ['Суть ситуации сейчас', 'Что скрыто или мешает', 'Главный совет карт']
-        : ['Главный ключ дня'];
+          ? ['Что видно снаружи', 'Что скрыто внутри', 'Куда это ведёт']
+          : key === 'choice_ahead'
+            ? [
+                'Путь спокойствия и ясности',
+                'Путь эмоций и риска',
+                'Главный ориентир',
+              ]
+            : key === 'custom_question'
+              ? [
+                  'Суть ситуации сейчас',
+                  'Что скрыто или мешает',
+                  'Главный совет карт',
+                ]
+              : ['Главный ключ дня'];
 
     let drawn = cards.map((c, index) => ({
       position: positions[index] || `Карта ${index + 1}`,
@@ -128,9 +138,14 @@ export async function POST(req: NextRequest) {
           )
           .join('\n');
 
+        const isMultiCard = drawn.length > 1;
+
         const promptText = [
-          'Ты LUNÉA — тёплая, чуткая подруга-таролог с бережным психологическим подходом.',
-          'Общайся на «ты», живым русским языком, без канцелярита, без фраз «как ИИ», без пугающего фатализма и категоричных приказов.',
+          'Ты LUNÉA — опытный, чуткий таролог с бережным психологическим подходом. Ты разбираешь расклад так, будто человек сидит прямо перед тобой на личной консультации.',
+          'ПРАВИЛА СТИЛЯ:',
+          '- Общайся на «ты», живым, образным русским языком, без сухих шаблонов, без канцелярита, без фраз «как ИИ» и без пугающего фатализма.',
+          '- Разделяй длинный текст на абзацы через двойной перенос строки (\\n\\n), чтобы его было легко читать с экрана телефона.',
+          '- Если вопрос касается работы, денег, переезда или выбора — трактуй строго в этой теме, не своди всё к отношениям.',
           '',
           `Имя: ${displayName}.`,
           astroText ? `Астро-профиль: ${astroText}.` : '',
@@ -143,8 +158,10 @@ export async function POST(req: NextRequest) {
           cardsBlock,
           '',
           'Верни ТОЛЬКО валидный JSON:',
-          `- card_interpretations: массив ровно из ${drawn.length} строк — для каждой карты по порядку дай персональную трактовку (2–3 предложения) строго в её позиции и под заданный вопрос (если вопрос про работу, выбор или деньги — трактуй в этой теме, не своди всё к любви).`,
-          '- synthesis: цельный, тёплый и глубокий итог расклада (4–6 предложений), который связывает все выпавшие карты между собой и даёт спокойный практический ориентир.',
+          `- card_interpretations: массив ровно из ${drawn.length} строк — для КАЖДОЙ карты по порядку дай глубокий, подробный разбор (2–3 полноценных абзаца, 5–8 предложений): сначала коротко раскрой образ самой карты простым языком, затем подробно объясни, что она показывает именно в своей позиции («${positions.join('» / «')}») и в контексте вопроса, и какие конкретные проявления в жизни стоит заметить.`,
+          isMultiCard
+            ? '- synthesis: ГЛУБОКАЯ ТРАКТОВКА ВСЕХ 3 КАРТ В СВЯЗКЕ (3–4 абзаца, 8–12 предложений). Не просто пересказывай карты по очереди, а сплети их в единую историю, как живой таролог: прямо называй карты по именам и объясняй, как первая карта взаимодействует со второй (усиливает, спорит, объясняет скрытую причину) и как эта связка выводит к третьей карте. В последнем абзаце дай ясный, бережный практический ориентир — что лучше сделать или не делать в ближайшие дни.'
+            : '- synthesis: глубокий, тёплый и цельный разбор карты дня (2–3 абзаца, 6–8 предложений), который связывает энергию карты с текущим состоянием человека и даёт ясный практический ориентир на день.',
         ]
           .filter(Boolean)
           .join('\n');
@@ -159,8 +176,8 @@ export async function POST(req: NextRequest) {
             body: JSON.stringify({
               contents: [{ parts: [{ text: promptText }] }],
               generationConfig: {
-                temperature: 0.8,
-                maxOutputTokens: 2048,
+                temperature: 0.85,
+                maxOutputTokens: 6144,
                 responseMimeType: 'application/json',
                 responseSchema: {
                   type: 'OBJECT',
@@ -191,7 +208,10 @@ export async function POST(req: NextRequest) {
           const jsonMatch = rawText.match(/\{[\s\S]*\}/);
           if (jsonMatch) {
             const parsed = JSON.parse(jsonMatch[0]);
-            if (typeof parsed.synthesis === 'string' && parsed.synthesis.trim()) {
+            if (
+              typeof parsed.synthesis === 'string' &&
+              parsed.synthesis.trim()
+            ) {
               synthesis = parsed.synthesis.trim();
             }
             if (Array.isArray(parsed.card_interpretations)) {

@@ -24,18 +24,24 @@ const MOODS: Array<{ id: MoodState; label: string; emoji: string }> = [
 ];
 
 const THREE_CARDS_FAN = [
-  { idx: 0, rotate: '-rotate-6 translate-y-2', label: 'I' },
-  { idx: 1, rotate: 'rotate-0 -translate-y-1.5', label: 'II' },
-  { idx: 2, rotate: 'rotate-6 translate-y-2', label: 'III' },
+  { idx: 0, rotate: '-rotate-6 translate-y-2', shuffleShift: 'translate-x-28 -rotate-3 scale-95', label: 'I' },
+  { idx: 1, rotate: 'rotate-0 -translate-y-1.5', shuffleShift: 'translate-x-0 rotate-3 scale-105', label: 'II' },
+  { idx: 2, rotate: 'rotate-6 translate-y-2', shuffleShift: '-translate-x-28 -rotate-3 scale-95', label: 'III' },
 ];
 
 function getTodayKey() {
   return new Date().toISOString().slice(0, 10);
 }
 
-function pickDailyCardBySlot(slot: number, userId: string): TarotCardItem {
-  const seedStr = `${getTodayKey()}:${userId}:${slot}`;
-  const seed = seedStr.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+function pickDailyCardBySlot(
+  slot: number,
+  userId: string,
+  shuffleSalt = 0
+): TarotCardItem {
+  const seedStr = `${getTodayKey()}:${userId}:${slot}:${shuffleSalt}`;
+  const seed = seedStr
+    .split('')
+    .reduce((acc, ch, i) => acc + ch.charCodeAt(0) * (i + 1), 0);
   return TAROT_DECK[seed % TAROT_DECK.length] || getCardOfTheDay();
 }
 
@@ -47,6 +53,8 @@ export default function TodayScreen({
   const [card, setCard] = useState<TarotCardItem>(() => getCardOfTheDay());
   const [pickedSlot, setPickedSlot] = useState<number | null>(null);
   const [pickingSlot, setPickingSlot] = useState<number | null>(null);
+  const [shuffling, setShuffling] = useState(false);
+  const [shuffleSalt, setShuffleSalt] = useState(0);
   const [wasRestored, setWasRestored] = useState(false);
   const [selectedMood, setSelectedMood] = useState<MoodState | null>(null);
   const [storiesOpen, setStoriesOpen] = useState(false);
@@ -57,15 +65,20 @@ export default function TodayScreen({
     try {
       const saved = localStorage.getItem(storageKey);
       if (saved !== null) {
-        const slot = Number(saved);
-        if (!Number.isNaN(slot)) {
-          setPickedSlot(slot);
+        const parsed = JSON.parse(saved);
+        if (typeof parsed === 'number') {
+          setPickedSlot(parsed);
           setWasRestored(true);
-          setCard(pickDailyCardBySlot(slot, user.id));
+          setCard(pickDailyCardBySlot(parsed, user.id, 0));
+        } else if (parsed && typeof parsed.slot === 'number') {
+          setPickedSlot(parsed.slot);
+          setShuffleSalt(parsed.salt || 0);
+          setWasRestored(true);
+          setCard(pickDailyCardBySlot(parsed.slot, user.id, parsed.salt || 0));
         }
       }
     } catch {
-      // Игнорируем, если localStorage недоступен
+      // Игнорируем
     }
 
     fetch('/api/daily')
@@ -85,13 +98,21 @@ export default function TodayScreen({
     }).catch(() => {});
   };
 
+  const handleShuffleDeck = () => {
+    if (shuffling || pickingSlot !== null) return;
+    setShuffling(true);
+    setShuffleSalt((prev) => prev + Math.floor(Math.random() * 50) + 1);
+    setTimeout(() => {
+      setShuffling(false);
+    }, 650);
+  };
+
   const handlePickCard = (slot: number) => {
-    if (pickingSlot !== null) return;
-    const chosenCard = pickDailyCardBySlot(slot, user.id);
+    if (pickingSlot !== null || shuffling) return;
+    const chosenCard = pickDailyCardBySlot(slot, user.id, shuffleSalt);
     setPickingSlot(slot);
     setWasRestored(false);
 
-    // Небольшая пауза, чтобы выбранная карта красиво «вылетела» из веера
     setTimeout(() => {
       setCard(chosenCard);
       setPickedSlot(slot);
@@ -100,7 +121,7 @@ export default function TodayScreen({
       try {
         localStorage.setItem(
           `lunea_daily_pick_${user.id}_${getTodayKey()}`,
-          String(slot)
+          JSON.stringify({ slot, salt: shuffleSalt })
         );
       } catch {
         // Игнорируем
@@ -142,7 +163,6 @@ export default function TodayScreen({
 
   return (
     <div className="space-y-4">
-      {/* Приветствие и астро-фон дня */}
       <section className="lunea-card rounded-2xl p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <h1 className="text-xl font-semibold text-[#F7F5F0]">
@@ -156,7 +176,6 @@ export default function TodayScreen({
         <p className="text-xs text-[#9DA3C2] leading-relaxed">{astro.note}</p>
       </section>
 
-      {/* Виджет настроения (5 состояний) */}
       <section className="lunea-card rounded-2xl p-4">
         <p className="text-xs text-[#9DA3C2] mb-2.5">
           Как ты себя чувствуешь сейчас?
@@ -183,7 +202,6 @@ export default function TodayScreen({
         </div>
       </section>
 
-      {/* Большая интерактивная зона «Карта дня» */}
       <section className="lunea-card rounded-3xl px-5 py-6 text-center space-y-5">
         <div className="flex items-center justify-between text-xs text-[#9DA3C2]">
           <span className="tracking-[0.2em] uppercase text-[#E6C27A] font-medium">
@@ -193,17 +211,19 @@ export default function TodayScreen({
         </div>
 
         {!isRevealed ? (
-          <div className="space-y-6 py-3">
+          <div className="space-y-5 py-2">
             <div className="space-y-1.5">
               <p className="text-base font-semibold text-[#F7F5F0]">
-                Прислушайся к себе и выбери карту
+                {shuffling
+                  ? 'Перемешиваю колоду...'
+                  : 'Прислушайся к себе и выбери карту'}
               </p>
               <p className="text-xs text-[#9DA3C2]">
                 Нажми на ту, к которой потянуло взгляд
               </p>
             </div>
 
-            <div className="flex items-center justify-center gap-3 pt-3 pb-4">
+            <div className="flex items-center justify-center gap-3 pt-3 pb-3">
               {THREE_CARDS_FAN.map((item) => {
                 const isPicking = pickingSlot === item.idx;
                 const isOtherDimmed =
@@ -212,9 +232,12 @@ export default function TodayScreen({
                   <button
                     key={item.idx}
                     type="button"
+                    disabled={shuffling}
                     onClick={() => handlePickCard(item.idx)}
                     className={`group relative w-28 h-44 rounded-2xl border bg-gradient-to-b from-[#20275C] via-[#131738] to-[#0B0D1E] shadow-xl transition-all duration-300 flex flex-col items-center justify-between p-2.5 ${
-                      item.rotate
+                      shuffling
+                        ? `${item.shuffleShift} border-[#E6C27A]/70`
+                        : item.rotate
                     } ${
                       isPicking
                         ? '-translate-y-8 scale-105 border-[#E6C27A] shadow-[#E6C27A]/35 z-20'
@@ -240,6 +263,16 @@ export default function TodayScreen({
                 );
               })}
             </div>
+
+            <button
+              type="button"
+              disabled={shuffling || pickingSlot !== null}
+              onClick={handleShuffleDeck}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0B0D1E]/85 border border-[#E6C27A]/30 text-xs text-[#E6C27A] hover:border-[#E6C27A] disabled:opacity-50 transition-all"
+            >
+              <span className={shuffling ? 'animate-spin' : ''}>🔀</span>
+              <span>{shuffling ? 'Тасую...' : 'Перемешать колоду'}</span>
+            </button>
           </div>
         ) : (
           <div className="space-y-4">
@@ -265,7 +298,6 @@ export default function TodayScreen({
         )}
       </section>
 
-      {/* Быстрый переход в флагман «Отношения» */}
       <section className="lunea-card rounded-2xl p-4 flex items-center justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-[#F7F5F0]">
@@ -284,7 +316,6 @@ export default function TodayScreen({
         </button>
       </section>
 
-      {/* Модалка карточки для Stories */}
       {storiesOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-5">
           <div className="w-full max-w-xs rounded-3xl p-6 bg-gradient-to-b from-[#1B214C] via-[#10142E] to-[#0B0D1E] border border-[#E6C27A]/50 text-center space-y-4">
