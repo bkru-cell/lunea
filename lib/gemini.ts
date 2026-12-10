@@ -1,49 +1,46 @@
-export async function generateLuneaGeminiText(
-  prompt: string,
-  fallbackText: string
-): Promise<string> {
-  const proc = (
-    globalThis as { process?: { env?: Record<string, string | undefined> } }
-  ).process;
-  const apiKey = proc?.env?.GEMINI_API_KEY;
-  if (!apiKey) {
-    return fallbackText;
-  }
+const GEMINI_FALLBACK_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-lite',
+];
 
-  try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(
-        apiKey
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.85,
-            maxOutputTokens: 4096,
-          },
-        }),
-      }
+export async function fetchGeminiWithFallback(
+  url: string,
+  init?: RequestInit
+): Promise<Response> {
+  let lastRes: Response | null = null;
+  let lastErr: unknown = null;
+
+  for (const model of GEMINI_FALLBACK_MODELS) {
+    const targetUrl = url.replace(
+      /\/models\/[^:]+:generateContent/,
+      `/models/${model}:generateContent`
     );
 
-    if (!response.ok) {
-      return fallbackText;
+    try {
+      const res = await fetch(targetUrl, init);
+      if (res.ok) {
+        return res;
+      }
+
+      lastRes = res;
+      console.warn(
+        `[Gemini Fallback] ${model} returned HTTP ${res.status}, switching to next model...`
+      );
+
+      // Если проблема в ключе/доступе (400/401/403), перебор моделей не поможет
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        return res;
+      }
+    } catch (err) {
+      lastErr = err;
+      console.warn(`[Gemini Fallback] ${model} network error, switching...`);
     }
-
-    const data = await response.json();
-    const parts = Array.isArray(data?.candidates?.[0]?.content?.parts)
-      ? data.candidates[0].content.parts
-      : [];
-    const text = parts
-      .filter((p: any) => !p?.thought && typeof p?.text === 'string')
-      .map((p: any) => p.text)
-      .join('\n')
-      .trim();
-
-    return text || fallbackText;
-  } catch {
-    return fallbackText;
   }
+
+  if (lastRes) return lastRes;
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error('All Gemini fallback models failed');
 }

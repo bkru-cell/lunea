@@ -1,3 +1,4 @@
+import { fetchGeminiWithFallback } from '@/lib/gemini';
 export const maxDuration = 60;
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -172,7 +173,7 @@ export async function POST(req: NextRequest) {
           '  7. id: "shadow", emoji: "🌙", title: "Теневые стороны и скрытый ресурс", subtitle: "Что тормозит и в чём главная внутренняя сила" — честно, но бережно разбери главные внутренние саботажники (тревоги, перфекционизм, зависимость от оценки и т.д.), а затем покажи скрытый талант и конкретный ключ, как превратить слабость в суперсилу.',
         ].join('\n');
 
-        const aiRes = await fetch(
+        const aiRes = await fetchGeminiWithFallback(
           `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
             geminiKey
           )}`,

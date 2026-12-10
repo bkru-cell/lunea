@@ -1,3 +1,4 @@
+import { fetchGeminiWithFallback } from '@/lib/gemini';
 export const maxDuration = 60;
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -42,7 +43,7 @@ export async function POST(req: NextRequest) {
           .filter(Boolean)
           .join('\n');
 
-        const aiRes = await fetch(
+        const aiRes = await fetchGeminiWithFallback(
           `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
             geminiKey
           )}`,
