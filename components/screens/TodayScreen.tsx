@@ -24,9 +24,24 @@ const MOODS: Array<{ id: MoodState; label: string; emoji: string }> = [
 ];
 
 const THREE_CARDS_FAN = [
-  { idx: 0, rotate: '-rotate-6 translate-y-2', shuffleShift: 'translate-x-28 -rotate-3 scale-95', label: 'I' },
-  { idx: 1, rotate: 'rotate-0 -translate-y-1.5', shuffleShift: 'translate-x-0 rotate-3 scale-105', label: 'II' },
-  { idx: 2, rotate: 'rotate-6 translate-y-2', shuffleShift: '-translate-x-28 -rotate-3 scale-95', label: 'III' },
+  {
+    idx: 0,
+    rotate: '-rotate-6 translate-y-2',
+    shuffleShift: 'translate-x-28 -rotate-3 scale-95',
+    label: 'I',
+  },
+  {
+    idx: 1,
+    rotate: 'rotate-0 -translate-y-1.5',
+    shuffleShift: 'translate-x-0 rotate-3 scale-105',
+    label: 'II',
+  },
+  {
+    idx: 2,
+    rotate: 'rotate-6 translate-y-2',
+    shuffleShift: '-translate-x-28 -rotate-3 scale-95',
+    label: 'III',
+  },
 ];
 
 function getTodayKey() {
@@ -56,9 +71,60 @@ export default function TodayScreen({
   const [shuffling, setShuffling] = useState(false);
   const [shuffleSalt, setShuffleSalt] = useState(0);
   const [wasRestored, setWasRestored] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [selectedMood, setSelectedMood] = useState<MoodState | null>(null);
   const [storiesOpen, setStoriesOpen] = useState(false);
   const [copiedStory, setCopiedStory] = useState(false);
+
+  const name = user.display_name || user.first_name || 'подруга';
+
+  const fetchDeepCardDetail = async (
+    baseCard: TarotCardItem,
+    slot: number,
+    salt: number,
+    moodValue: MoodState | null,
+    astroSignValue: string
+  ) => {
+    setDetailLoading(true);
+    try {
+      const res = await fetch('/api/daily/card-detail', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cardName: baseCard.name,
+          arcana: baseCard.arcana,
+          baseMeaning: baseCard.uprightMeaning,
+          baseLoveHint: baseCard.loveHint,
+          baseAdvice: baseCard.dailyAdvice,
+          mood: moodValue || '',
+          astroSign: astroSignValue,
+          userName: name,
+        }),
+      });
+      if (res.ok) {
+        const detail = await res.json();
+        const enrichedCard: TarotCardItem = {
+          ...baseCard,
+          uprightMeaning: detail.deep_meaning || baseCard.uprightMeaning,
+          loveHint: detail.love_hint || baseCard.loveHint,
+          dailyAdvice: detail.daily_advice || baseCard.dailyAdvice,
+        };
+        setCard(enrichedCard);
+        try {
+          localStorage.setItem(
+            `lunea_daily_pick_${user.id}_${getTodayKey()}`,
+            JSON.stringify({ slot, salt, deepCard: enrichedCard })
+          );
+        } catch {
+          // Игнорируем
+        }
+      }
+    } catch {
+      // Оставляем базовое описание
+    } finally {
+      setDetailLoading(false);
+    }
+  };
 
   useEffect(() => {
     const storageKey = `lunea_daily_pick_${user.id}_${getTodayKey()}`;
@@ -67,14 +133,32 @@ export default function TodayScreen({
       if (saved !== null) {
         const parsed = JSON.parse(saved);
         if (typeof parsed === 'number') {
+          const base = pickDailyCardBySlot(parsed, user.id, 0);
           setPickedSlot(parsed);
           setWasRestored(true);
-          setCard(pickDailyCardBySlot(parsed, user.id, 0));
+          setCard(base);
+          fetchDeepCardDetail(base, parsed, 0, null, astro.sign);
         } else if (parsed && typeof parsed.slot === 'number') {
+          const base = pickDailyCardBySlot(
+            parsed.slot,
+            user.id,
+            parsed.salt || 0
+          );
           setPickedSlot(parsed.slot);
           setShuffleSalt(parsed.salt || 0);
           setWasRestored(true);
-          setCard(pickDailyCardBySlot(parsed.slot, user.id, parsed.salt || 0));
+          if (parsed.deepCard) {
+            setCard(parsed.deepCard);
+          } else {
+            setCard(base);
+            fetchDeepCardDetail(
+              base,
+              parsed.slot,
+              parsed.salt || 0,
+              null,
+              astro.sign
+            );
+          }
         }
       }
     } catch {
@@ -137,6 +221,14 @@ export default function TodayScreen({
           saveCard: true,
         }),
       }).catch(() => {});
+
+      fetchDeepCardDetail(
+        chosenCard,
+        slot,
+        shuffleSalt,
+        selectedMood,
+        astro.sign
+      );
     }, 320);
   };
 
@@ -158,7 +250,6 @@ export default function TodayScreen({
     }
   };
 
-  const name = user.display_name || user.first_name || 'подруга';
   const isRevealed = pickedSlot !== null;
 
   return (
@@ -286,6 +377,12 @@ export default function TodayScreen({
               autoFlipDelay={260}
               initiallyFlipped={wasRestored}
             />
+
+            {detailLoading && (
+              <p className="text-[11px] text-[#E6C27A]/80 animate-pulse">
+                ✨ Дополняю глубокий разбор карты дня...
+              </p>
+            )}
 
             <button
               type="button"
