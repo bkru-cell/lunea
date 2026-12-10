@@ -1,9 +1,10 @@
 const GEMINI_FALLBACK_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
-  'gemini-2.0-flash-lite',
+  'gemini-flash-latest',
+  'gemini-flash-lite-latest',
+  'gemini-pro-latest',
 ];
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function fetchGeminiWithFallback(
   url: string,
@@ -18,24 +19,34 @@ export async function fetchGeminiWithFallback(
       `/models/${model}:generateContent`
     );
 
-    try {
-      const res = await fetch(targetUrl, init);
-      if (res.ok) {
-        return res;
-      }
+    // До 2 попыток на модель при временной перегрузке (503)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(targetUrl, init);
+        if (res.ok) {
+          return res;
+        }
 
-      lastRes = res;
-      console.warn(
-        `[Gemini Fallback] ${model} returned HTTP ${res.status}, switching to next model...`
-      );
+        lastRes = res;
+        console.warn(
+          `[Gemini Fallback] ${model} (attempt ${attempt + 1}) returned HTTP ${res.status}`
+        );
 
-      // Если проблема в ключе/доступе (400/401/403), перебор моделей не поможет
-      if (res.status === 400 || res.status === 401 || res.status === 403) {
-        return res;
+        if (res.status === 400 || res.status === 401 || res.status === 403) {
+          return res;
+        }
+
+        if (res.status === 503 && attempt === 0) {
+          await sleep(1500);
+          continue;
+        }
+
+        break;
+      } catch (err) {
+        lastErr = err;
+        console.warn(`[Gemini Fallback] ${model} network error, switching...`);
+        break;
       }
-    } catch (err) {
-      lastErr = err;
-      console.warn(`[Gemini Fallback] ${model} network error, switching...`);
     }
   }
 
