@@ -731,7 +731,7 @@ export default function RelationsScreen({
               <p className="text-xs font-semibold text-[#F7F5F0]">
                 История разборов ({history.length})
               </p>
-              <div className="space-y-2">
+              <div className="flex flex-col gap-2">
                 {history.map((item) => {
                   const dateLabel = item.created_at
                     ? new Date(item.created_at).toLocaleDateString('ru-RU', {
@@ -741,6 +741,13 @@ export default function RelationsScreen({
                         minute: '2-digit',
                       })
                     : '';
+                  const rawPreview = (item.ai_result?.what_is_happening || '')
+                    .replace(/\s+/g, ' ')
+                    .trim();
+                  const previewText =
+                    rawPreview.length > 110
+                      ? `${rawPreview.slice(0, 110)}…`
+                      : rawPreview;
                   return (
                     <button
                       key={item.id}
@@ -751,9 +758,9 @@ export default function RelationsScreen({
                         setAiDebug('');
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
-                      className="w-full text-left rounded-xl bg-[#0B0D1E]/75 border border-white/10 p-3 space-y-1 hover:border-[#E6C27A]/40"
+                      className="block w-full text-left rounded-2xl bg-[#0B0D1E]/75 border border-white/10 px-3.5 py-2.5 overflow-hidden hover:border-[#E6C27A]/40 transition-colors"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="text-xs font-medium text-[#F7F5F0] truncate">
                           {item.user_note || 'Разбор переписки'}
                         </span>
@@ -761,9 +768,11 @@ export default function RelationsScreen({
                           {dateLabel}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#9DA3C2] line-clamp-2">
-                        {item.ai_result?.what_is_happening || ''}
-                      </p>
+                      {previewText && (
+                        <p className="text-[11px] text-[#9DA3C2] leading-snug overflow-hidden line-clamp-2">
+                          {previewText}
+                        </p>
+                      )}
                     </button>
                   );
                 })}
