@@ -137,7 +137,7 @@ export default function TarotCardVisual({
             transform: flipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
           }}
         >
-          {/* Рубашка карты (видна до нажатия, с мягкой анимацией «Переверни меня») */}
+          {/* Рубашка карты */}
           <div
             className={`absolute inset-0 rounded-[22px] border bg-gradient-to-b from-[#20275C] via-[#131738] to-[#0B0D1E] p-3 shadow-2xl transition-shadow duration-500 ${
               !flipped
@@ -146,7 +146,6 @@ export default function TarotCardVisual({
             }`}
             style={{ backfaceVisibility: 'hidden' }}
           >
-            {/* Мягкое пульсирующее свечение вокруг рубашки */}
             {!flipped && (
               <div className="pointer-events-none absolute -inset-0.5 rounded-[22px] border border-[#E6C27A]/50 animate-pulse" />
             )}
@@ -171,7 +170,7 @@ export default function TarotCardVisual({
             </div>
           </div>
 
-          {/* Лицевая сторона карты Таро */}
+          {/* Лицевая сторона карты */}
           <div
             className="absolute inset-0 rounded-[22px] border border-[#E6C27A]/70 bg-gradient-to-b from-[#1E2452] via-[#111532] to-[#090B1A] p-3 shadow-2xl shadow-[#E6C27A]/15"
             style={{
@@ -238,7 +237,6 @@ export default function TarotCardVisual({
         </div>
       </div>
 
-      {/* Кнопка «Пояснение» появляется после того, как карта перевёрнута */}
       {flipped && (
         <button
           type="button"
@@ -257,17 +255,17 @@ export default function TarotCardVisual({
       )}
 
       {flipped && expanded && (
-        <div className="w-full rounded-2xl bg-[#0B0D1E]/85 border border-white/10 p-4 text-left space-y-2.5">
-          <p className="text-xs text-[#F7F5F0] leading-relaxed whitespace-pre-line">
+        <div className="w-full rounded-2xl bg-[#0B0D1E]/85 border border-white/10 p-4 text-left space-y-3">
+          <p className="text-sm text-[#F7F5F0] leading-relaxed whitespace-pre-line">
             {meaning}
           </p>
           {loveHint && (
-            <p className="text-xs text-[#D98A9C] leading-relaxed whitespace-pre-line">
+            <p className="text-sm text-[#D98A9C] leading-relaxed whitespace-pre-line">
               <strong>{loveLabel}</strong> {loveHint}
             </p>
           )}
           {advice && (
-            <div className="pt-2 border-t border-white/10 text-xs text-[#F5DFB0] leading-relaxed">
+            <div className="pt-2.5 border-t border-white/10 text-sm text-[#F5DFB0] leading-relaxed">
               <strong>Совет дня:</strong> {advice}
             </div>
           )}

@@ -634,7 +634,7 @@ export default function RelationsScreen({
                 <span className="text-[11px] uppercase tracking-wider text-[#E6C27A]">
                   1. Поддержка
                 </span>
-                <p className="text-xs text-[#F7F5F0] leading-relaxed whitespace-pre-line">
+                <p className="text-sm text-[#F7F5F0] leading-relaxed whitespace-pre-line">
                   {result.support}
                 </p>
               </div>
@@ -643,7 +643,7 @@ export default function RelationsScreen({
                 <span className="text-[11px] uppercase tracking-wider text-[#E6C27A]">
                   2. Что происходит на самом деле
                 </span>
-                <p className="text-xs text-[#9DA3C2] leading-relaxed whitespace-pre-line">
+                <p className="text-sm text-[#9DA3C2] leading-relaxed whitespace-pre-line">
                   {result.what_is_happening}
                 </p>
               </div>
@@ -652,7 +652,7 @@ export default function RelationsScreen({
                 <span className="text-[11px] uppercase tracking-wider text-[#D98A9C]">
                   3. На что обратить внимание
                 </span>
-                <p className="text-xs text-[#F5DFB0] leading-relaxed whitespace-pre-line">
+                <p className="text-sm text-[#F5DFB0] leading-relaxed whitespace-pre-line">
                   {result.what_to_notice}
                 </p>
               </div>
@@ -699,7 +699,7 @@ export default function RelationsScreen({
                           : 'Копировать'}
                       </button>
                     </div>
-                    <p className="text-xs text-[#F7F5F0] leading-relaxed">
+                    <p className="text-sm text-[#F7F5F0] leading-relaxed">
                       «{item.text}»
                     </p>
                   </div>
@@ -1100,7 +1100,7 @@ export default function RelationsScreen({
                 </div>
 
                 {activePair.analysis?.short_summary && (
-                  <p className="text-xs text-[#F7F5F0] leading-relaxed">
+                  <p className="text-sm text-[#F7F5F0] leading-relaxed">
                     {activePair.analysis.short_summary}
                   </p>
                 )}
@@ -1145,7 +1145,7 @@ export default function RelationsScreen({
 
                         {isOpen && (
                           <div className="px-4 pb-4 pt-1 border-t border-white/10">
-                            <p className="text-xs text-[#F7F5F0] leading-relaxed whitespace-pre-line">
+                            <p className="text-sm text-[#F7F5F0] leading-relaxed whitespace-pre-line">
                               {sec.content}
                             </p>
                           </div>
@@ -1156,15 +1156,15 @@ export default function RelationsScreen({
                 </div>
               ) : (
                 <div className="lunea-card rounded-2xl p-4 space-y-2.5">
-                  <p className="text-xs text-[#F7F5F0] leading-relaxed">
+                  <p className="text-sm text-[#F7F5F0] leading-relaxed">
                     <strong>Притяжение:</strong>{' '}
                     {activePair.analysis?.attraction}
                   </p>
-                  <p className="text-xs text-[#D98A9C] leading-relaxed">
+                  <p className="text-sm text-[#D98A9C] leading-relaxed">
                     <strong>Триггер в ссорах:</strong>{' '}
                     {activePair.analysis?.conflict_trigger}
                   </p>
-                  <p className="text-xs text-[#F5DFB0] leading-relaxed">
+                  <p className="text-sm text-[#F5DFB0] leading-relaxed">
                     <strong>Как сближаться:</strong>{' '}
                     {activePair.analysis?.closeness_tip}
                   </p>

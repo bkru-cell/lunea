@@ -161,7 +161,7 @@ export default function CompanionScreen({
           {messages.map((m) => (
             <div
               key={m.id}
-              className={`rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
+              className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-line ${
                 m.role === 'user'
                   ? 'ml-8 bg-[#E6C27A]/20 border border-[#E6C27A]/40 text-[#F7F5F0]'
                   : 'mr-6 bg-[#0B0D1E]/90 border border-white/10 text-[#F7F5F0]'

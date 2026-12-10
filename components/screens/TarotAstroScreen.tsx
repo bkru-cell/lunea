@@ -62,14 +62,19 @@ const SPREADS: Array<{
   },
 ];
 
+// 11 карт в веере для ощущения полноценной колоды
 const FAN_CARDS = [
-  { id: 0, rotate: -15, offsetY: 10 },
-  { id: 1, rotate: -10, offsetY: 5 },
-  { id: 2, rotate: -5, offsetY: 2 },
-  { id: 3, rotate: 0, offsetY: 0 },
-  { id: 4, rotate: 5, offsetY: 2 },
-  { id: 5, rotate: 10, offsetY: 5 },
-  { id: 6, rotate: 15, offsetY: 10 },
+  { id: 0, rotate: -20, offsetY: 16 },
+  { id: 1, rotate: -16, offsetY: 11 },
+  { id: 2, rotate: -12, offsetY: 7 },
+  { id: 3, rotate: -8, offsetY: 4 },
+  { id: 4, rotate: -4, offsetY: 1 },
+  { id: 5, rotate: 0, offsetY: 0 },
+  { id: 6, rotate: 4, offsetY: 1 },
+  { id: 7, rotate: 8, offsetY: 4 },
+  { id: 8, rotate: 12, offsetY: 7 },
+  { id: 9, rotate: 16, offsetY: 11 },
+  { id: 10, rotate: 20, offsetY: 16 },
 ];
 
 const CUSTOM_QUESTION_EXAMPLES = [
@@ -92,38 +97,73 @@ const NATAL_LOADING_STEPS = [
   'Собираю подробный разбор по всем 7 сферам...',
 ];
 
+function smoothScrollToElement(el: HTMLElement, duration = 1200) {
+  const startY = window.scrollY;
+  const targetY = el.getBoundingClientRect().top + window.scrollY - 76;
+  const distance = targetY - startY;
+  const startTime = performance.now();
+
+  const easeInOutCubic = (t: number) =>
+    t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+  const step = (now: number) => {
+    const elapsed = now - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    window.scrollTo(0, startY + distance * easeInOutCubic(progress));
+    if (progress < 1) {
+      requestAnimationFrame(step);
+    }
+  };
+
+  requestAnimationFrame(step);
+}
+
 function getFanCardTransform(
   index: number,
   rotate: number,
   offsetY: number,
   isSelected: boolean,
-  shufflePhase: 0 | 1 | 2
+  shufflePhase: 0 | 1 | 2 | 3
 ): React.CSSProperties {
+  const center = 5;
+  const distFromCenter = index - center;
+
   if (shufflePhase === 1) {
-    // Фаза 1: чётные и нечётные карты разъезжаются в разные стороны с наклоном (перехлёст)
-    const isEven = index % 2 === 0;
-    const xShift = isEven ? 34 - index * 6 : -34 + (6 - index) * 6;
-    const yShift = isEven ? -14 : 10;
-    const rot = isEven ? 10 : -10;
+    // Фаза 1: колода делится на 2 половины и расходится в стороны
+    const isLeftHalf = index < center;
+    const xShift = isLeftHalf ? -48 - distFromCenter * 5 : 48 - distFromCenter * 5;
+    const yShift = isLeftHalf ? -10 : 8;
+    const rot = isLeftHalf ? -12 : 12;
     return {
       transform: `translate(${xShift}px, ${yShift}px) rotate(${rot}deg)`,
-      zIndex: isEven ? 30 + index : 10 + index,
+      zIndex: isLeftHalf ? 20 + index : 10 + index,
     };
   }
   if (shufflePhase === 2) {
-    // Фаза 2: обратное перекрещивание со сменой слоёв
+    // Фаза 2: обе половины «врезаются» друг в друга (перехлёст)
     const isEven = index % 2 === 0;
-    const xShift = isEven ? -28 + index * 5 : 28 - (6 - index) * 5;
-    const yShift = isEven ? 12 : -14;
-    const rot = isEven ? -8 : 8;
+    const xShift = -distFromCenter * 10 + (isEven ? 14 : -14);
+    const yShift = isEven ? -14 : 10;
+    const rot = isEven ? 7 : -7;
     return {
       transform: `translate(${xShift}px, ${yShift}px) rotate(${rot}deg)`,
-      zIndex: isEven ? 10 + index : 30 + index,
+      zIndex: isEven ? 35 + index : 15 + index,
+    };
+  }
+  if (shufflePhase === 3) {
+    // Фаза 3: обратное перекрещивание перед раскладкой в веер
+    const isEven = index % 2 === 0;
+    const xShift = -distFromCenter * 8 + (isEven ? -16 : 16);
+    const yShift = isEven ? 10 : -12;
+    const rot = isEven ? -6 : 6;
+    return {
+      transform: `translate(${xShift}px, ${yShift}px) rotate(${rot}deg)`,
+      zIndex: isEven ? 15 + index : 35 + index,
     };
   }
   return {
-    transform: `rotate(${rotate}deg) translateY(${isSelected ? -14 : offsetY}px)`,
-    zIndex: isSelected ? 25 + index : index + 1,
+    transform: `rotate(${rotate}deg) translateY(${isSelected ? -16 : offsetY}px)`,
+    zIndex: isSelected ? 30 + index : index + 1,
   };
 }
 
@@ -138,7 +178,7 @@ export default function TarotAstroScreen({
   // Состояние Таро
   const [selectedSpread, setSelectedSpread] = useState<SpreadKey>('between_us');
   const [selectedFanCards, setSelectedFanCards] = useState<number[]>([]);
-  const [shufflePhase, setShufflePhase] = useState<0 | 1 | 2>(0);
+  const [shufflePhase, setShufflePhase] = useState<0 | 1 | 2 | 3>(0);
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
@@ -192,15 +232,13 @@ export default function TarotAstroScreen({
     return () => clearInterval(timer);
   }, [natalLoading]);
 
-  // Плавная автопрокрутка вниз, когда карты расклада загрузились
+  // Медленная плавная автопрокрутка вниз, когда карты расклада загрузились
   useEffect(() => {
-    if (!loading && cards.length > 0) {
+    if (!loading && cards.length > 0 && resultsRef.current) {
+      const targetEl = resultsRef.current;
       const timer = setTimeout(() => {
-        resultsRef.current?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start',
-        });
-      }, 160);
+        smoothScrollToElement(targetEl, 1200);
+      }, 200);
       return () => clearTimeout(timer);
     }
   }, [loading, cards.length]);
@@ -231,8 +269,9 @@ export default function TarotAstroScreen({
     if (loading || shufflingFan) return;
     setSelectedFanCards([]);
     setShufflePhase(1);
-    setTimeout(() => setShufflePhase(2), 260);
-    setTimeout(() => setShufflePhase(0), 560);
+    setTimeout(() => setShufflePhase(2), 250);
+    setTimeout(() => setShufflePhase(3), 500);
+    setTimeout(() => setShufflePhase(0), 780);
   };
 
   const handleToggleFanCard = (cardId: number) => {
@@ -422,7 +461,7 @@ export default function TarotAstroScreen({
                 <p className="text-[11px] font-medium text-[#E6C27A]">
                   💡 Как лучше задать вопрос картам
                 </p>
-                <p className="text-[11px] text-[#9DA3C2] leading-relaxed">
+                <p className="text-xs text-[#9DA3C2] leading-relaxed">
                   Лучше спрашивать открыто — вместо «да/нет» используй{' '}
                   <span className="text-[#F7F5F0]">
                     «что происходит…», «что скрыто…», «как мне лучше поступить…»
@@ -436,7 +475,7 @@ export default function TarotAstroScreen({
                       type="button"
                       disabled={loading}
                       onClick={() => setQuestion(ex)}
-                      className="text-left text-[10px] px-2.5 py-1 rounded-lg bg-[#141833] border border-white/10 text-[#F5DFB0] hover:border-[#E6C27A]/50"
+                      className="text-left text-[11px] px-2.5 py-1 rounded-lg bg-[#141833] border border-white/10 text-[#F5DFB0] hover:border-[#E6C27A]/50"
                     >
                       {ex}
                     </button>
@@ -465,9 +504,9 @@ export default function TarotAstroScreen({
               />
             </div>
 
-            {/* Веер из 7 закрытых карт (аккуратно помещается внутри контейнера) */}
-            <div className="rounded-2xl bg-[#0B0D1E]/80 border border-[#E6C27A]/20 px-3 py-3.5 space-y-3 overflow-hidden">
-              <div className="flex items-center justify-between">
+            {/* Веер из 11 закрытых карт */}
+            <div className="rounded-2xl bg-[#0B0D1E]/80 border border-[#E6C27A]/20 px-2 py-3.5 space-y-3 overflow-hidden">
+              <div className="flex items-center justify-between px-1.5">
                 <p className="text-xs font-medium text-[#F7F5F0]">
                   Выбери{' '}
                   {requiredCardCount === 1 ? '1 карту' : '3 карты'} из колоды
@@ -477,7 +516,7 @@ export default function TarotAstroScreen({
                 </span>
               </div>
 
-              <div className="flex items-end justify-center pt-6 pb-4 px-2">
+              <div className="flex items-end justify-center pt-6 pb-5 px-1">
                 {FAN_CARDS.map((fc, index) => {
                   const pickOrder = selectedFanCards.indexOf(fc.id);
                   const isSelected = pickOrder !== -1;
@@ -495,13 +534,13 @@ export default function TarotAstroScreen({
                       disabled={loading || shufflingFan}
                       onClick={() => handleToggleFanCard(fc.id)}
                       style={cardStyle}
-                      className={`relative -mx-1.5 w-[50px] h-[84px] rounded-xl border transition-all duration-300 ease-in-out flex flex-col items-center justify-center shrink-0 ${
+                      className={`relative -mx-3 w-[48px] h-[80px] rounded-xl border transition-all duration-300 ease-in-out flex flex-col items-center justify-center shrink-0 ${
                         isSelected
-                          ? 'bg-gradient-to-b from-[#2A3370] to-[#121636] border-[#E6C27A] shadow-lg shadow-[#E6C27A]/30'
+                          ? 'bg-gradient-to-b from-[#2A3370] to-[#121636] border-[#E6C27A] shadow-lg shadow-[#E6C27A]/35'
                           : 'bg-gradient-to-b from-[#1A2049] to-[#0B0D1E] border-[#E6C27A]/35 hover:border-[#E6C27A]/70'
                       }`}
                     >
-                      <div className="w-[40px] h-[72px] rounded-lg border border-[#E6C27A]/25 flex flex-col items-center justify-center">
+                      <div className="w-[38px] h-[68px] rounded-lg border border-[#E6C27A]/25 flex flex-col items-center justify-center">
                         {isSelected ? (
                           <span className="w-5 h-5 rounded-full bg-[#E6C27A] text-[#0B0D1E] text-[11px] font-bold flex items-center justify-center">
                             {pickOrder + 1}
@@ -561,10 +600,10 @@ export default function TarotAstroScreen({
               </div>
 
               <div className="space-y-1">
-                <p className="text-xs font-medium text-[#F7F5F0] animate-pulse">
+                <p className="text-sm font-medium text-[#F7F5F0] animate-pulse">
                   {TAROT_LOADING_STEPS[loadingStep]}
                 </p>
-                <p className="text-[11px] text-[#9DA3C2]">
+                <p className="text-xs text-[#9DA3C2]">
                   Обычно занимает 8–15 секунд · не закрывай экран
                 </p>
               </div>
@@ -583,10 +622,7 @@ export default function TarotAstroScreen({
           )}
 
           {cards.length > 0 && !loading && (
-            <section
-              ref={resultsRef}
-              className="space-y-4 scroll-mt-20"
-            >
+            <section ref={resultsRef} className="space-y-4 scroll-mt-20">
               <p className="text-center text-xs text-[#E6C27A]">
                 ✨ Нажми на каждую карту, чтобы перевернуть её
               </p>
@@ -603,7 +639,11 @@ export default function TarotAstroScreen({
                     meaning={c.meaning}
                     loveHint={c.loveHint}
                     loveLabel={
-                      isCustomSpread ? 'В твоём вопросе:' : 'В чувствах:'
+                      selectedSpread === 'daily_advice'
+                        ? 'Подробный разбор:'
+                        : isCustomSpread
+                          ? 'В твоём вопросе:'
+                          : 'В чувствах:'
                     }
                     size="md"
                     initiallyFlipped={false}
@@ -611,11 +651,13 @@ export default function TarotAstroScreen({
                 </div>
               ))}
 
-              <div className="lunea-card rounded-2xl p-4 space-y-2.5">
-                <h3 className="text-sm font-semibold text-[#E6C27A]">
-                  Итог в связке: {spreadTitle}
+              <div className="lunea-card rounded-2xl p-4 space-y-3">
+                <h3 className="text-base font-semibold text-[#E6C27A]">
+                  {cards.length > 1
+                    ? `Итог в связке: ${spreadTitle}`
+                    : `Итог: ${spreadTitle}`}
                 </h3>
-                <p className="text-xs text-[#F7F5F0] leading-relaxed whitespace-pre-line">
+                <p className="text-sm text-[#F7F5F0] leading-relaxed whitespace-pre-line">
                   {synthesis}
                 </p>
                 <button
@@ -635,7 +677,7 @@ export default function TarotAstroScreen({
                       .join('\n');
                     onDiscussInChat(msg);
                   }}
-                  className="w-full mt-1 py-2.5 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
+                  className="w-full mt-1 py-3 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
                 >
                   💬 Обсудить расклад в чате с LUNÉA
                 </button>
@@ -791,10 +833,10 @@ export default function TarotAstroScreen({
               </div>
 
               <div className="space-y-1">
-                <p className="text-xs font-medium text-[#F7F5F0] animate-pulse">
+                <p className="text-sm font-medium text-[#F7F5F0] animate-pulse">
                   {NATAL_LOADING_STEPS[natalLoadingStep]}
                 </p>
-                <p className="text-[11px] text-[#9DA3C2]">
+                <p className="text-xs text-[#9DA3C2]">
                   Глубокий разбор 7 сфер · обычно 10–20 секунд
                 </p>
               </div>
@@ -816,10 +858,10 @@ export default function TarotAstroScreen({
             <section className="space-y-3">
               <div className="lunea-card rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-[#F7F5F0]">
+                  <h3 className="text-base font-semibold text-[#F7F5F0]">
                     Карта: {activeChart.person_name}
                   </h3>
-                  <span className="text-[10px] text-[#9DA3C2]">
+                  <span className="text-[11px] text-[#9DA3C2]">
                     {activeChart.birth_date}
                   </span>
                 </div>
@@ -845,7 +887,7 @@ export default function TarotAstroScreen({
                   </div>
                 </div>
 
-                <p className="text-xs text-[#F7F5F0] leading-relaxed">
+                <p className="text-sm text-[#F7F5F0] leading-relaxed">
                   {activeChart.short_summary}
                 </p>
 
@@ -862,7 +904,7 @@ export default function TarotAstroScreen({
                       .join('\n');
                     onDiscussInChat(msg);
                   }}
-                  className="w-full py-2.5 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
+                  className="w-full py-3 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
                 >
                   💬 Обсудить карту в чате с LUNÉA
                 </button>
@@ -886,10 +928,10 @@ export default function TarotAstroScreen({
                             {sec.emoji}
                           </span>
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold text-[#F7F5F0]">
+                            <p className="text-sm font-semibold text-[#F7F5F0]">
                               {sec.title}
                             </p>
-                            <p className="text-[11px] text-[#9DA3C2] mt-0.5">
+                            <p className="text-xs text-[#9DA3C2] mt-0.5">
                               {sec.subtitle}
                             </p>
                           </div>
@@ -904,8 +946,8 @@ export default function TarotAstroScreen({
                       </button>
 
                       {isOpen && (
-                        <div className="px-4 pb-4 pt-1 border-t border-white/10">
-                          <p className="text-xs text-[#F7F5F0] leading-relaxed whitespace-pre-line">
+                        <div className="px-4 pb-4 pt-2 border-t border-white/10">
+                          <p className="text-sm text-[#F7F5F0] leading-relaxed whitespace-pre-line">
                             {sec.content}
                           </p>
                         </div>
