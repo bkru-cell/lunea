@@ -1,3 +1,4 @@
+import { consumeReadingOrCheckLimit } from '@/lib/limits';
 import { fetchGeminiWithFallback } from '@/lib/gemini';
 export const maxDuration = 60;
 
@@ -75,7 +76,19 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+        const body = await req.json();
+
+    const limitCheck = await consumeReadingOrCheckLimit(body?.userId);
+    if (!limitCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: limitCheck.error,
+          code: limitCheck.code,
+          limitReached: limitCheck.code === 'NO_CREDITS',
+        },
+        { status: limitCheck.status }
+      );
+    }
     const {
       userId,
       isSelf = true,
