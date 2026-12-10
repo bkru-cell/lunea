@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import PlanInfoModal from '@/components/PlanInfoModal';
 import { UserMemory, UserProfile } from '@/types/lunea';
 import PersonDataFields from '@/components/PersonDataFields';
 
@@ -21,21 +22,31 @@ export default function ProfileScreen({
   onOpenPricing,
   onOpenAdmin,
 }: ProfileScreenProps) {
+  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [copiedRef, setCopiedRef] = useState(false);
+  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // Редактирование данных профиля
+  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [editName, setEditName] = useState(
     user.display_name || user.first_name || ''
   );
+  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [editBirthDate, setEditBirthDate] = useState(
     user.birth_date || '1999-05-15'
   );
+  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [editBirthTime, setEditBirthTime] = useState(user.birth_time || '');
+  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [editBirthCity, setEditBirthCity] = useState(user.birth_city || '');
+  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [planInfoOpen, setPlanInfoOpen] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
 
   const safeMemory: UserMemory | null = memory ?? null;
@@ -311,20 +322,27 @@ export default function ProfileScreen({
 
         {/* Тариф и баланс разборов */}
         <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-white/10">
-          <div className="rounded-2xl bg-[#0B0D1E]/80 border border-white/10 p-3">
-            <p className="text-[10px] uppercase tracking-wider text-[#9DA3C2]">
-              Твой тариф
-            </p>
+          <button
+            type="button"
+            onClick={() => setPlanInfoOpen(true)}
+            className="text-left rounded-2xl bg-[#0B0D1E]/80 border border-[#E6C27A]/25 hover:border-[#E6C27A]/60 transition-colors p-3 active:scale-[0.98]"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-[10px] uppercase tracking-wider text-[#9DA3C2]">
+                Твой тариф
+              </p>
+              <span className="text-[10px] text-[#E6C27A]/80">инфо ›</span>
+            </div>
             <p className="text-sm font-semibold text-[#E6C27A] mt-0.5">
               {user.plan_code.toUpperCase()}
             </p>
-          </div>
+          </button>
           <div className="rounded-2xl bg-[#0B0D1E]/80 border border-white/10 p-3">
             <p className="text-[10px] uppercase tracking-wider text-[#9DA3C2]">
               Глубоких разборов
             </p>
             <p className="text-sm font-semibold text-[#F7F5F0] mt-0.5">
-              {user.plan_code === 'free' ? totalReadings : 'Безлимит'}
+              {['week', 'month', 'year'].includes(user.plan_code) ? 'Безлимит' : totalReadings}
             </p>
           </div>
         </div>
@@ -493,6 +511,14 @@ export default function ProfileScreen({
           Открыть CRM и рассылки админа →
         </button>
       )}
+    
+      <PlanInfoModal
+        open={planInfoOpen}
+        onClose={() => setPlanInfoOpen(false)}
+        user={user}
+        totalReadings={totalReadings}
+        onOpenPricing={onOpenPricing}
+      />
     </div>
   );
 }
