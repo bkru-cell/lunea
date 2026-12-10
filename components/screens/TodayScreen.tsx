@@ -8,6 +8,7 @@ import {
   TarotCardItem,
 } from '@/lib/tarot-and-daily';
 import { MoodState, UserProfile } from '@/types/lunea';
+import TarotCardVisual from '@/components/TarotCardVisual';
 
 interface TodayScreenProps {
   user: UserProfile;
@@ -23,9 +24,9 @@ const MOODS: Array<{ id: MoodState; label: string; emoji: string }> = [
 ];
 
 const THREE_CARDS_FAN = [
-  { idx: 0, rotate: '-rotate-6 translate-y-1.5', label: 'I' },
-  { idx: 1, rotate: 'rotate-0 -translate-y-1', label: 'II' },
-  { idx: 2, rotate: 'rotate-6 translate-y-1.5', label: 'III' },
+  { idx: 0, rotate: '-rotate-6 translate-y-2', label: 'I' },
+  { idx: 1, rotate: 'rotate-0 -translate-y-1.5', label: 'II' },
+  { idx: 2, rotate: 'rotate-6 translate-y-2', label: 'III' },
 ];
 
 function getTodayKey() {
@@ -45,6 +46,8 @@ export default function TodayScreen({
   const [astro, setAstro] = useState(() => getDailyAstroBackground());
   const [card, setCard] = useState<TarotCardItem>(() => getCardOfTheDay());
   const [pickedSlot, setPickedSlot] = useState<number | null>(null);
+  const [pickingSlot, setPickingSlot] = useState<number | null>(null);
+  const [wasRestored, setWasRestored] = useState(false);
   const [selectedMood, setSelectedMood] = useState<MoodState | null>(null);
   const [storiesOpen, setStoriesOpen] = useState(false);
   const [copiedStory, setCopiedStory] = useState(false);
@@ -57,6 +60,7 @@ export default function TodayScreen({
         const slot = Number(saved);
         if (!Number.isNaN(slot)) {
           setPickedSlot(slot);
+          setWasRestored(true);
           setCard(pickDailyCardBySlot(slot, user.id));
         }
       }
@@ -81,30 +85,38 @@ export default function TodayScreen({
     }).catch(() => {});
   };
 
-  const handlePickCard = async (slot: number) => {
+  const handlePickCard = (slot: number) => {
+    if (pickingSlot !== null) return;
     const chosenCard = pickDailyCardBySlot(slot, user.id);
-    setCard(chosenCard);
-    setPickedSlot(slot);
+    setPickingSlot(slot);
+    setWasRestored(false);
 
-    try {
-      localStorage.setItem(
-        `lunea_daily_pick_${user.id}_${getTodayKey()}`,
-        String(slot)
-      );
-    } catch {
-      // Игнорируем
-    }
+    // Небольшая пауза, чтобы выбранная карта красиво «вылетела» из веера
+    setTimeout(() => {
+      setCard(chosenCard);
+      setPickedSlot(slot);
+      setPickingSlot(null);
 
-    await fetch('/api/daily', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userId: user.id,
-        mood: selectedMood,
-        cardName: chosenCard.name,
-        saveCard: true,
-      }),
-    }).catch(() => {});
+      try {
+        localStorage.setItem(
+          `lunea_daily_pick_${user.id}_${getTodayKey()}`,
+          String(slot)
+        );
+      } catch {
+        // Игнорируем
+      }
+
+      fetch('/api/daily', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: user.id,
+          mood: selectedMood,
+          cardName: chosenCard.name,
+          saveCard: true,
+        }),
+      }).catch(() => {});
+    }, 320);
   };
 
   const handleShareStory = async () => {
@@ -171,17 +183,19 @@ export default function TodayScreen({
         </div>
       </section>
 
-      {/* Интерактивная Карта дня (выбор из 3 закрытых карт) */}
-      <section className="lunea-card rounded-2xl p-5 text-center space-y-4">
+      {/* Большая интерактивная зона «Карта дня» */}
+      <section className="lunea-card rounded-3xl px-5 py-6 text-center space-y-5">
         <div className="flex items-center justify-between text-xs text-[#9DA3C2]">
-          <span>КАРТА ДНЯ</span>
+          <span className="tracking-[0.2em] uppercase text-[#E6C27A] font-medium">
+            Карта дня
+          </span>
           <span>{isRevealed ? card.arcana : 'Выбери 1 из 3'}</span>
         </div>
 
         {!isRevealed ? (
-          <div className="space-y-4 py-2">
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-[#E6C27A]">
+          <div className="space-y-6 py-3">
+            <div className="space-y-1.5">
+              <p className="text-base font-semibold text-[#F7F5F0]">
                 Прислушайся к себе и выбери карту
               </p>
               <p className="text-xs text-[#9DA3C2]">
@@ -189,50 +203,56 @@ export default function TodayScreen({
               </p>
             </div>
 
-            <div className="flex items-center justify-center gap-3 pt-2 pb-1">
-              {THREE_CARDS_FAN.map((item) => (
-                <button
-                  key={item.idx}
-                  type="button"
-                  onClick={() => handlePickCard(item.idx)}
-                  className={`group relative w-24 h-36 rounded-2xl border border-[#E6C27A]/45 bg-gradient-to-b from-[#1E2556] via-[#131738] to-[#0B0D1E] shadow-lg transition-all duration-300 hover:-translate-y-2 hover:border-[#E6C27A] hover:shadow-[#E6C27A]/20 flex flex-col items-center justify-between p-2.5 ${item.rotate}`}
-                >
-                  <div className="w-full h-full rounded-xl border border-[#E6C27A]/25 flex flex-col items-center justify-between py-2">
-                    <span className="text-[10px] text-[#E6C27A]/70 tracking-widest">
-                      ✦
-                    </span>
-                    <span className="text-2xl group-hover:scale-110 transition-transform">
-                      🌙
-                    </span>
-                    <span className="text-[10px] text-[#E6C27A]/80 font-medium">
-                      {item.label}
-                    </span>
-                  </div>
-                </button>
-              ))}
+            <div className="flex items-center justify-center gap-3 pt-3 pb-4">
+              {THREE_CARDS_FAN.map((item) => {
+                const isPicking = pickingSlot === item.idx;
+                const isOtherDimmed =
+                  pickingSlot !== null && pickingSlot !== item.idx;
+                return (
+                  <button
+                    key={item.idx}
+                    type="button"
+                    onClick={() => handlePickCard(item.idx)}
+                    className={`group relative w-28 h-44 rounded-2xl border bg-gradient-to-b from-[#20275C] via-[#131738] to-[#0B0D1E] shadow-xl transition-all duration-300 flex flex-col items-center justify-between p-2.5 ${
+                      item.rotate
+                    } ${
+                      isPicking
+                        ? '-translate-y-8 scale-105 border-[#E6C27A] shadow-[#E6C27A]/35 z-20'
+                        : isOtherDimmed
+                          ? 'opacity-30 scale-95 border-[#E6C27A]/20'
+                          : 'border-[#E6C27A]/45 hover:-translate-y-3 hover:border-[#E6C27A] hover:shadow-[#E6C27A]/25'
+                    }`}
+                  >
+                    <div className="w-full h-full rounded-xl border border-[#E6C27A]/25 flex flex-col items-center justify-between py-3">
+                      <span className="text-[11px] text-[#E6C27A]/70 tracking-widest">
+                        ✦
+                      </span>
+                      <div className="w-12 h-12 rounded-full border border-[#E6C27A]/25 bg-[#E6C27A]/5 flex items-center justify-center">
+                        <span className="text-3xl group-hover:scale-110 transition-transform">
+                          🌙
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-[#E6C27A]/85 font-medium tracking-widest">
+                        {item.label}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         ) : (
-          <>
-            <div className="rounded-2xl p-5 border border-[#E6C27A]/35 bg-gradient-to-b from-[#1A2049] to-[#0E122B] text-left space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-[#E6C27A]">
-                  ✦ {card.name}
-                </h2>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#E6C27A]/15 text-[#E6C27A]">
-                  Карта выбрана
-                </span>
-              </div>
-              <p className="text-xs text-[#F7F5F0] leading-relaxed">
-                {card.uprightMeaning}
-              </p>
-              <p className="text-xs text-[#D98A9C] leading-relaxed">
-                <strong>В отношениях:</strong> {card.loveHint}
-              </p>
-              <div className="pt-2 border-t border-white/10 text-xs text-[#F5DFB0]">
-                <strong>Совет дня:</strong> {card.dailyAdvice}
-              </div>
-            </div>
+          <div className="space-y-4">
+            <TarotCardVisual
+              name={card.name}
+              arcana={card.arcana}
+              meaning={card.uprightMeaning}
+              loveHint={card.loveHint}
+              advice={card.dailyAdvice}
+              size="lg"
+              autoFlipDelay={260}
+              initiallyFlipped={wasRestored}
+            />
 
             <button
               type="button"
@@ -241,7 +261,7 @@ export default function TodayScreen({
             >
               Поделиться картой в Stories ✨
             </button>
-          </>
+          </div>
         )}
       </section>
 

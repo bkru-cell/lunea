@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { SpreadKey } from '@/app/api/tarot/route';
 import { NatalChartResult } from '@/app/api/astro/natal/route';
 import { UserMemory, UserProfile } from '@/types/lunea';
+import TarotCardVisual from '@/components/TarotCardVisual';
 
 interface TarotAstroScreenProps {
   user: UserProfile;
@@ -428,25 +429,23 @@ export default function TarotAstroScreen({
                       onClick={() => handleToggleFanCard(fc.id)}
                       style={{
                         transform: `rotate(${fc.rotate}) translateY(${
-                          isSelected ? '-14px' : fc.offsetY
+                          isSelected ? '-16px' : fc.offsetY
                         })`,
                         zIndex: isSelected ? 20 + pickOrder : index + 1,
                       }}
-                      className={`relative -mx-2.5 w-14 h-24 rounded-xl border transition-all duration-200 flex flex-col items-center justify-center shrink-0 ${
+                      className={`relative -mx-2 w-16 h-28 rounded-xl border transition-all duration-200 flex flex-col items-center justify-center shrink-0 ${
                         isSelected
                           ? 'bg-gradient-to-b from-[#2A3370] to-[#121636] border-[#E6C27A] shadow-lg shadow-[#E6C27A]/30'
                           : 'bg-gradient-to-b from-[#1A2049] to-[#0B0D1E] border-[#E6C27A]/35 hover:border-[#E6C27A]/70'
                       }`}
                     >
-                      <div className="w-11 h-20 rounded-lg border border-[#E6C27A]/25 flex flex-col items-center justify-center">
+                      <div className="w-12 h-24 rounded-lg border border-[#E6C27A]/25 flex flex-col items-center justify-center">
                         {isSelected ? (
                           <span className="w-6 h-6 rounded-full bg-[#E6C27A] text-[#0B0D1E] text-xs font-bold flex items-center justify-center">
                             {pickOrder + 1}
                           </span>
                         ) : (
-                          <span className="text-base text-[#E6C27A]/80">
-                            🌙
-                          </span>
+                          <span className="text-lg text-[#E6C27A]/80">🌙</span>
                         )}
                       </div>
                     </button>
@@ -508,10 +507,32 @@ export default function TarotAstroScreen({
           )}
 
           {cards.length > 0 && !loading && (
-            <section className="space-y-3">
+            <section className="space-y-4">
+              {/* Визуальные карты с 3D-переворотом и кнопкой «Пояснение» */}
+              {cards.map((c, idx) => (
+                <div
+                  key={`${c.name}-${idx}`}
+                  className="lunea-card rounded-3xl p-5"
+                >
+                  <TarotCardVisual
+                    name={c.name}
+                    arcana={c.arcana}
+                    position={c.position}
+                    meaning={c.meaning}
+                    loveHint={c.loveHint}
+                    loveLabel={
+                      isCustomSpread ? 'В твоём вопросе:' : 'В чувствах:'
+                    }
+                    size="md"
+                    autoFlipDelay={250 + idx * 320}
+                  />
+                </div>
+              ))}
+
+              {/* Общий итог расклада + кнопка в чат */}
               <div className="lunea-card rounded-2xl p-4 space-y-2.5">
                 <h3 className="text-sm font-semibold text-[#E6C27A]">
-                  {spreadTitle}
+                  Итог: {spreadTitle}
                 </h3>
                 <p className="text-xs text-[#F7F5F0] leading-relaxed whitespace-pre-line">
                   {synthesis}
@@ -538,34 +559,6 @@ export default function TarotAstroScreen({
                   💬 Обсудить расклад в чате с LUNÉA
                 </button>
               </div>
-
-              {cards.map((c, idx) => (
-                <div
-                  key={`${c.name}-${idx}`}
-                  className="lunea-card rounded-2xl p-4 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] uppercase tracking-wider text-[#D98A9C]">
-                      {c.position}
-                    </span>
-                    <span className="text-[10px] text-[#9DA3C2]">
-                      {c.arcana}
-                    </span>
-                  </div>
-                  <h4 className="text-base font-semibold text-[#E6C27A]">
-                    ✦ {c.name}
-                  </h4>
-                  <p className="text-xs text-[#F7F5F0] leading-relaxed">
-                    {c.meaning}
-                  </p>
-                  <p className="text-xs text-[#F5DFB0] leading-relaxed">
-                    <strong>
-                      {isCustomSpread ? 'В твоём вопросе:' : 'В чувствах:'}
-                    </strong>{' '}
-                    {c.loveHint}
-                  </p>
-                </div>
-              ))}
             </section>
           )}
         </div>
