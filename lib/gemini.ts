@@ -3,6 +3,8 @@ const GEMINI_FALLBACK_MODELS = [
   'gemini-flash-lite-latest',
 ];
 
+let cachedGroqModels: string[] | null = null;
+
 type GeminiPart = {
   text?: string;
   inlineData?: unknown;
@@ -24,6 +26,49 @@ type GeminiPayload = {
     responseMimeType?: string;
   };
 };
+
+async function getGroqChatModels(groqKey: string): Promise<string[]> {
+  if (cachedGroqModels && cachedGroqModels.length > 0) {
+    return cachedGroqModels;
+  }
+
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: `Bearer ${groqKey}` },
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (!res.ok) {
+      return ['llama-3.1-8b-instant'];
+    }
+
+    const data = (await res.json()) as { data?: Array<{ id?: string }> };
+    const allIds = (data.data ?? [])
+      .map((m) => m.id ?? '')
+      .filter(Boolean);
+
+    // Убираем аудио, модерацию и эмбеддинги — оставляем только текстовые чат-модели
+    const chatIds = allIds.filter(
+      (id) => !/whisper|tts|guard|embed|playai|orpheus|distil/i.test(id)
+    );
+
+    // Приоритет более сильным моделям (70b / 120b / llama-4 / qwen / versatile)
+    const score = (id: string) => {
+      let s = 0;
+      if (/llama-4|70b|120b|qwen/i.test(id)) s += 3;
+      if (/versatile|instruct|maverick|scout/i.test(id)) s += 2;
+      if (/instant|8b/i.test(id)) s += 1;
+      return s;
+    };
+
+    chatIds.sort((a, b) => score(b) - score(a));
+
+    cachedGroqModels = chatIds.length > 0 ? chatIds.slice(0, 4) : ['llama-3.1-8b-instant'];
+    return cachedGroqModels;
+  } catch {
+    return ['llama-3.1-8b-instant'];
+  }
+}
 
 async function callGroqFallback(init?: RequestInit): Promise<Response | null> {
   const groqKey = process.env.GROQ_API_KEY;
@@ -75,56 +120,61 @@ async function callGroqFallback(init?: RequestInit): Promise<Response | null> {
   const wantsJson =
     parsed.generationConfig?.responseMimeType === 'application/json';
 
-  const groqBody: Record<string, unknown> = {
-    model: 'llama-3.3-70b-versatile',
-    messages,
-    temperature: parsed.generationConfig?.temperature ?? 0.7,
-    max_tokens: parsed.generationConfig?.maxOutputTokens ?? 4096,
-  };
+  const models = await getGroqChatModels(groqKey);
 
-  if (wantsJson) {
-    groqBody.response_format = { type: 'json_object' };
-  }
-
-  try {
-    const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${groqKey}`,
-      },
-      body: JSON.stringify(groqBody),
-      signal: AbortSignal.timeout(25000),
-    });
-
-    if (!groqRes.ok) {
-      console.warn(`[Groq Fallback] HTTP ${groqRes.status}: ${await groqRes.text()}`);
-      return null;
-    }
-
-    const groqData = (await groqRes.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+  for (const model of models) {
+    const groqBody: Record<string, unknown> = {
+      model,
+      messages,
+      temperature: parsed.generationConfig?.temperature ?? 0.7,
+      max_tokens: Math.min(parsed.generationConfig?.maxOutputTokens ?? 4096, 8192),
     };
-    const text = groqData.choices?.[0]?.message?.content ?? '';
-    if (!text) {
-      return null;
+
+    if (wantsJson) {
+      groqBody.response_format = { type: 'json_object' };
     }
 
-    console.info('[Groq Fallback] Success via llama-3.3-70b-versatile');
+    try {
+      const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${groqKey}`,
+        },
+        body: JSON.stringify(groqBody),
+        signal: AbortSignal.timeout(25000),
+      });
 
-    return new Response(
-      JSON.stringify({
-        candidates: [{ content: { parts: [{ text }] } }],
-      }),
-      {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
+      if (!groqRes.ok) {
+        console.warn(`[Groq Fallback] ${model} HTTP ${groqRes.status}: ${await groqRes.text()}`);
+        continue;
       }
-    );
-  } catch (err) {
-    console.warn('[Groq Fallback] Error:', err);
-    return null;
+
+      const groqData = (await groqRes.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const text = groqData.choices?.[0]?.message?.content ?? '';
+      if (!text) {
+        continue;
+      }
+
+      console.info(`[Groq Fallback] Success via ${model}`);
+
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text }] } }],
+        }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+    } catch (err) {
+      console.warn(`[Groq Fallback] ${model} error:`, err);
+    }
   }
+
+  return null;
 }
 
 export async function fetchGeminiWithFallback(
@@ -143,7 +193,7 @@ export async function fetchGeminiWithFallback(
     try {
       const res = await fetch(targetUrl, {
         ...init,
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(12000),
       });
 
       if (res.ok) {
