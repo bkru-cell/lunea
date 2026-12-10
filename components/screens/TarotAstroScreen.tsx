@@ -500,7 +500,7 @@ export default function TarotAstroScreen({
                     ? 'Например: что поможет мне принять верное решение по новой работе?'
                     : 'Например: стоит ли первой писать после паузы?'
                 }
-                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2.5 text-xs text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A] disabled:opacity-60"
+                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A] disabled:opacity-60"
               />
             </div>
 
@@ -745,7 +745,7 @@ export default function TarotAstroScreen({
                     ? 'Например: Аня'
                     : 'Например: Артём или Маша'
                 }
-                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0]"
               />
             </div>
 
@@ -763,11 +763,11 @@ export default function TarotAstroScreen({
                     ? setSelfBirthDate(e.target.value)
                     : setOtherBirthDate(e.target.value)
                 }
-                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+                className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0]"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5 items-end">
               <div>
                 <label className="block text-xs text-[#9DA3C2] mb-1">
                   Точное время (для Асцендента)
@@ -781,7 +781,7 @@ export default function TarotAstroScreen({
                       ? setSelfBirthTime(e.target.value)
                       : setOtherBirthTime(e.target.value)
                   }
-                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0]"
                 />
               </div>
               <div>
@@ -798,7 +798,7 @@ export default function TarotAstroScreen({
                       : setOtherBirthCity(e.target.value)
                   }
                   placeholder="Например: Минск"
-                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 py-2 text-xs text-[#F7F5F0]"
+                  className="w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3 h-[42px] text-xs text-[#F7F5F0]"
                 />
               </div>
             </div>

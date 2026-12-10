@@ -32,6 +32,26 @@ function pickCards(count: number, seedStr: string) {
   return chosen;
 }
 
+function safeParseJson(raw: string): Record<string, any> | null {
+  const cleaned = raw
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/```\s*$/i, '')
+    .trim();
+  const match = cleaned.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  try {
+    return JSON.parse(match[0]);
+  } catch {
+    try {
+      const escaped = match[0].replace(/[\u0000-\u0019]+/g, ' ');
+      return JSON.parse(escaped);
+    } catch {
+      return null;
+    }
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -110,11 +130,7 @@ export async function POST(req: NextRequest) {
 
     let synthesis = `${displayName}, в раскладе «${
       SPREAD_TITLES[key]
-    }» ведущая карта — «${drawn[0].name}». ${drawn[0].loveHint} ${
-      cleanQuestion
-        ? `По твоему вопросу («${cleanQuestion}») важнее всего не торопить события и слушать, как откликается твоё состояние.`
-        : ''
-    }`.trim();
+    }» ведущая карта — «${drawn[0].name}». ${drawn[0].loveHint}`;
 
     const geminiKey = process.env.GEMINI_API_KEY?.trim();
     if (geminiKey) {
@@ -127,9 +143,6 @@ export async function POST(req: NextRequest) {
               .filter(Boolean)
               .join('; ')
           : '';
-        const facts = Array.isArray(userMemory?.facts)
-          ? userMemory.facts.slice(-4).join('; ')
-          : '';
 
         const cardsBlock = drawn
           .map(
@@ -141,33 +154,30 @@ export async function POST(req: NextRequest) {
         const isMultiCard = drawn.length > 1;
 
         const promptText = [
-          'Ты LUNÉA — опытный, чуткий таролог с бережным психологическим подходом. Ты разбираешь расклад так, будто человек сидит прямо перед тобой на личной консультации.',
-          'ПРАВИЛА СТИЛЯ:',
-          '- Общайся на «ты», живым, образным русским языком, без сухих шаблонов, без канцелярита, без фраз «как ИИ» и без пугающего фатализма.',
-          '- Разделяй длинный текст на абзацы через двойной перенос строки (\\n\\n), чтобы его было легко читать с экрана телефона.',
-          '- Если вопрос касается работы, денег, переезда или выбора — трактуй строго в этой теме, не своди всё к отношениям.',
+          'Ты LUNÉA — опытный, чуткий таролог с бережным психологическим подходом.',
+          'Общайся на «ты», живым русским языком, без канцелярита и без фраз «как ИИ».',
+          'Разделяй абзацы через \\n\\n.',
           '',
           `Имя: ${displayName}.`,
           astroText ? `Астро-профиль: ${astroText}.` : '',
-          relContext ? `Контекст отношений из памяти: ${relContext}.` : '',
-          facts ? `Недавние заметки: ${facts}.` : '',
+          relContext ? `Контекст из памяти: ${relContext}.` : '',
           `Расклад: «${SPREAD_TITLES[key]}».`,
           `Вопрос пользователя: ${cleanQuestion || 'общий запрос на ясность прямо сейчас'}.`,
           '',
           'Выпавшие карты:',
           cardsBlock,
           '',
-          'Верни ТОЛЬКО валидный JSON:',
-          `- card_interpretations: массив ровно из ${drawn.length} строк — для КАЖДОЙ карты по порядку дай глубокий, подробный разбор (2–3 полноценных абзаца, 5–8 предложений): сначала коротко раскрой образ самой карты простым языком, затем подробно объясни, что она показывает именно в своей позиции («${positions.join('» / «')}») и в контексте вопроса, и какие конкретные проявления в жизни стоит заметить.`,
+          'Верни СТРОГО валидный JSON с двумя полями:',
+          `- card_interpretations: массив из ${drawn.length} подробных строк. Для КАЖДОЙ карты напиши 2–3 абзаца (6–8 предложений): раскрой символику карты, как она проявляется в делах, эмоциях и общении именно в этой позиции и в контексте вопроса.`,
           isMultiCard
-            ? '- synthesis: ГЛУБОКАЯ ТРАКТОВКА ВСЕХ 3 КАРТ В СВЯЗКЕ (3–4 абзаца, 8–12 предложений). Не просто пересказывай карты по очереди, а сплети их в единую историю, как живой таролог: прямо называй карты по именам и объясняй, как первая карта взаимодействует со второй (усиливает, спорит, объясняет скрытую причину) и как эта связка выводит к третьей карте. В последнем абзаце дай ясный, бережный практический ориентир — что лучше сделать или не делать в ближайшие дни.'
-            : '- synthesis: практический фокус и совет на день (2 абзаца, 5–7 предложений), который НЕ дублирует card_interpretations, а подводит конкретный итог: на что опереться сегодня, чего лучше избегать и какой маленький шаг принесёт максимум пользы. В card_interpretations[0] обязательно дай полный, глубокий разбор самой карты на 2–3 абзаца (6–9 предложений) — символику, энергию дня, дела и общение.',
+            ? '- synthesis: подробная трактовка всех 3 карт В СВЯЗКЕ (3–4 абзаца, 8–12 предложений). Называй карты по именам, покажи как первая взаимодействует со второй и куда эта связка ведёт через третью, и дай практический ориентир.'
+            : '- synthesis: практический фокус и совет на день (2 абзаца, 5–7 предложений), который дополняет разбор карты: на что опереться сегодня, чего лучше избегать и какой маленький шаг принесёт максимум пользы.',
         ]
           .filter(Boolean)
           .join('\n');
 
         const aiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(
+          `[https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=$](https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=$){encodeURIComponent(
             geminiKey
           )}`,
           {
@@ -177,7 +187,7 @@ export async function POST(req: NextRequest) {
               contents: [{ parts: [{ text: promptText }] }],
               generationConfig: {
                 temperature: 0.85,
-                maxOutputTokens: 6144,
+                maxOutputTokens: 4096,
                 responseMimeType: 'application/json',
                 responseSchema: {
                   type: 'OBJECT',
@@ -205,9 +215,9 @@ export async function POST(req: NextRequest) {
             .map((p: any) => p.text)
             .join('\n')
             .trim();
-          const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-          if (jsonMatch) {
-            const parsed = JSON.parse(jsonMatch[0]);
+
+          const parsed = safeParseJson(rawText);
+          if (parsed) {
             if (
               typeof parsed.synthesis === 'string' &&
               parsed.synthesis.trim()
@@ -227,7 +237,7 @@ export async function POST(req: NextRequest) {
           }
         }
       } catch {
-        // Оставляем базовую трактовку карт
+        // Оставляем базовую трактовку при сетевом сбое
       }
     }
 
@@ -260,7 +270,7 @@ export async function POST(req: NextRequest) {
         });
       }
     } catch {
-      // В режиме предпросмотра без внешней сети не прерываем ответ
+      // Игнорируем в режиме без БД
     }
 
     return NextResponse.json({

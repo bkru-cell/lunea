@@ -130,7 +130,7 @@ export default function OnboardingFlow({
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Например, Алина"
-                  className="block w-full min-w-0 max-w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 px-3.5 py-2.5 text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
+                  className="block w-full min-w-0 max-w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 px-3.5 h-[42px] text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
                 />
               </div>
 
@@ -144,7 +144,7 @@ export default function OnboardingFlow({
                   required
                   value={birthDate}
                   onChange={(e) => setBirthDate(e.target.value)}
-                  className="block w-full min-w-0 max-w-full appearance-none rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 px-3.5 py-2.5 text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
+                  className="block w-full min-w-0 max-w-full appearance-none rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 px-3.5 h-[42px] text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
                 />
               </div>
 
@@ -159,7 +159,7 @@ export default function OnboardingFlow({
                   value={birthCity}
                   onChange={(e) => setBirthCity(e.target.value)}
                   placeholder="Например, Минск"
-                  className="block w-full min-w-0 max-w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 px-3.5 py-2.5 text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
+                  className="block w-full min-w-0 max-w-full rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 px-3.5 h-[42px] text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
                 />
               </div>
 
@@ -172,7 +172,7 @@ export default function OnboardingFlow({
                   type="time"
                   value={birthTime}
                   onChange={(e) => setBirthTime(e.target.value)}
-                  className="block w-full min-w-0 max-w-full appearance-none rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3.5 py-2.5 text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
+                  className="block w-full min-w-0 max-w-full appearance-none rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/20 px-3.5 h-[42px] text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
                 />
               </div>
 
