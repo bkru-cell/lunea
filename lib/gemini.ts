@@ -153,7 +153,12 @@ async function callGroqFallback(init?: RequestInit): Promise<Response | null> {
       const groqData = (await groqRes.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };
-      const text = groqData.choices?.[0]?.message?.content ?? '';
+      let text = groqData.choices?.[0]?.message?.content ?? '';
+      if (wantsJson) {
+        text = text.replace(/\\\\n/g, '\\n');
+      } else {
+        text = text.replace(/\\n/g, '\n');
+      }
       if (!text) {
         continue;
       }
