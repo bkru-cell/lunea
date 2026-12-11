@@ -354,7 +354,20 @@ export default function ProfileScreen({
               Глубоких разборов
             </p>
             <p className="text-sm font-semibold text-[#F7F5F0] mt-0.5">
-              {['week', 'month', 'year'].includes(user.plan_code) ? 'Безлимит' : totalReadings}
+              {['week', 'month', 'year'].includes(user.plan_code) &&
+              Boolean(user.subscription_expires_at) &&
+              new Date(user.subscription_expires_at!).getTime() > Date.now() ? (
+                <>
+                  ∞ Безлимит
+                  {totalReadings > 0 && (
+                    <span className="block text-[10px] font-normal text-[#9DA3C2]">
+                      в запасе: {totalReadings}
+                    </span>
+                  )}
+                </>
+              ) : (
+                totalReadings
+              )}
             </p>
           </div>
         </div>
