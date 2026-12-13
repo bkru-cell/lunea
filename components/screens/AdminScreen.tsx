@@ -80,7 +80,17 @@ function getOrderMeta(o: AdminOrderRow): Record<string, unknown> {
   return raw.meta || raw.metadata || {};
 }
 
+const STAR_PAYOUT_USD = 0.013; // курс вывода Telegram Stars через Fragment
+const USD_TO_BYN = 3.25;
+const USD_TO_RUB = 95;
+
 function getOrderByn(o: AdminOrderRow): number {
+  if (isStarsOrder(o)) {
+    const stars = getOrderStars(o);
+    if (stars > 0) {
+      return Number((stars * STAR_PAYOUT_USD * USD_TO_BYN).toFixed(2));
+    }
+  }
   const meta = getOrderMeta(o);
   if (typeof meta.amount_byn === 'number') return meta.amount_byn;
   const rub = Number(o.amount_rub || meta.amount_rub || 0);
@@ -88,6 +98,12 @@ function getOrderByn(o: AdminOrderRow): number {
 }
 
 function getOrderRub(o: AdminOrderRow): number {
+  if (isStarsOrder(o)) {
+    const stars = getOrderStars(o);
+    if (stars > 0) {
+      return Math.round(stars * STAR_PAYOUT_USD * USD_TO_RUB);
+    }
+  }
   const meta = getOrderMeta(o);
   return Number(o.amount_rub || meta.amount_rub || 0);
 }
