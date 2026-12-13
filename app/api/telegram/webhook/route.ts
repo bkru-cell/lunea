@@ -75,6 +75,18 @@ export async function POST(req: NextRequest) {
         userRow = data;
       }
 
+      const chargeId = payment.telegram_payment_charge_id || null;
+      if (chargeId) {
+        const { data: existing } = await supabase
+          .from('orders')
+          .select('id')
+          .contains('metadata', { telegram_payment_charge_id: chargeId })
+          .limit(1);
+        if (existing && existing.length > 0) {
+          return NextResponse.json({ ok: true });
+        }
+      }
+
       if (userRow) {
         const currentExpiryMs = userRow.subscription_expires_at
           ? new Date(userRow.subscription_expires_at).getTime()

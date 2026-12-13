@@ -46,6 +46,7 @@ interface AdminScreenProps {
 type CrmTab = 'clients' | 'flow' | 'revenue' | 'subs' | 'broadcast';
 type PeriodMode = 'today' | 'months' | 'custom' | 'all';
 type PlanFilter = 'all' | 'free' | 'sos' | 'week' | 'month' | 'year';
+type RevenueSource = 'all' | 'fiat' | 'stars';
 
 const PLAN_LABELS: Record<string, string> = {
   free: '🌅 Рассвет',
@@ -82,6 +83,17 @@ function getOrderByn(o: AdminOrderRow): number {
 
 function getOrderRub(o: AdminOrderRow): number {
   return Number(o.amount_rub || o.metadata?.amount_rub || 0);
+}
+
+function isStarsOrder(o: AdminOrderRow): boolean {
+  return (
+    String(o.provider || '').toLowerCase() === 'telegram_stars' ||
+    String(o.currency || '').toUpperCase() === 'XTR'
+  );
+}
+
+function getOrderStars(o: AdminOrderRow): number {
+  return Number(o.metadata?.stars || 0);
 }
 
 function formatDate(iso?: string | null): string {
@@ -200,8 +212,15 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
     loadCrm();
   }, []);
 
+  const [revenueSource, setRevenueSource] = useState<RevenueSource>('all');
+
   const paidOrders = useMemo(
-    () => orders.filter((o) => !o.status || o.status === 'paid' || o.status === 'completed'),
+    () =>
+      orders.filter(
+        (o) =>
+          (!o.status || o.status === 'paid' || o.status === 'completed') &&
+          (getOrderByn(o) > 0 || getOrderStars(o) > 0)
+      ),
     [orders]
   );
 
@@ -392,23 +411,32 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
 
   // Аналитика: Доход
   const revenueStats = useMemo(() => {
-    const filteredOrders = paidOrders.filter((o) => isInPeriod(o.created_at));
+    const sourceOrders = paidOrders.filter((o) =>
+      revenueSource === 'all'
+        ? true
+        : revenueSource === 'stars'
+        ? isStarsOrder(o)
+        : !isStarsOrder(o)
+    );
+    const filteredOrders = sourceOrders.filter((o) => isInPeriod(o.created_at));
     const totalByn = filteredOrders.reduce((s, o) => s + getOrderByn(o), 0);
     const totalRub = filteredOrders.reduce((s, o) => s + getOrderRub(o), 0);
+    const totalStars = filteredOrders.reduce((s, o) => s + getOrderStars(o), 0);
     const avgByn = filteredOrders.length > 0 ? totalByn / filteredOrders.length : 0;
 
-    const payingUserIds = new Set(paidOrders.map((o) => o.user_id));
+    const payingUserIds = new Set(sourceOrders.map((o) => o.user_id));
     const conversion = users.length > 0 ? (payingUserIds.size / users.length) * 100 : 0;
-    const allTimeByn = paidOrders.reduce((s, o) => s + getOrderByn(o), 0);
+    const allTimeByn = sourceOrders.reduce((s, o) => s + getOrderByn(o), 0);
     const arpuByn = users.length > 0 ? allTimeByn / users.length : 0;
 
-    const monthMap: Record<string, { byn: number; rub: number; count: number }> = {};
-    for (const o of paidOrders) {
+    const monthMap: Record<string, { byn: number; rub: number; stars: number; count: number }> = {};
+    for (const o of sourceOrders) {
       const mk = getMonthKey(o.created_at);
       if (!mk) continue;
-      monthMap[mk] = monthMap[mk] || { byn: 0, rub: 0, count: 0 };
+      monthMap[mk] = monthMap[mk] || { byn: 0, rub: 0, stars: 0, count: 0 };
       monthMap[mk].byn += getOrderByn(o);
       monthMap[mk].rub += getOrderRub(o);
+      monthMap[mk].stars += getOrderStars(o);
       monthMap[mk].count += 1;
     }
     const months = Object.entries(monthMap).sort((a, b) => b[0].localeCompare(a[0]));
@@ -417,12 +445,13 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
       count: filteredOrders.length,
       totalByn,
       totalRub,
+      totalStars,
       avgByn,
       conversion,
       arpuByn,
       months,
     };
-  }, [paidOrders, users.length, period, customFrom, customTo]);
+  }, [paidOrders, revenueSource, users.length, period, customFrom, customTo]);
 
   // Аналитика: Подписки (тарифы, методы, время суток)
   const subsStats = useMemo(() => {
@@ -835,15 +864,54 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
             <div className="space-y-3">
               {renderPeriodSelector()}
 
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { key: 'all', label: 'All' },
+                    { key: 'fiat', label: 'Fiat' },
+                    { key: 'stars', label: 'Stars ⭐' },
+                  ] as { key: RevenueSource; label: string }[]
+                ).map((src) => (
+                  <button
+                    key={src.key}
+                    type="button"
+                    onClick={() => setRevenueSource(src.key)}
+                    className={`py-2 rounded-xl text-xs font-medium border transition-colors ${
+                      revenueSource === src.key
+                        ? 'bg-[#E6C27A]/20 border-[#E6C27A] text-[#E6C27A]'
+                        : 'bg-[#0B0D1E]/70 border-white/10 text-[#9DA3C2]'
+                    }`}
+                  >
+                    {src.label}
+                  </button>
+                ))}
+              </div>
+
               <div className="grid grid-cols-2 gap-2">
                 <div className="lunea-card rounded-2xl p-3.5">
                   <p className="text-[10px] text-[#9DA3C2]">Выручка за период</p>
-                  <p className="text-lg font-semibold text-[#E6C27A] mt-0.5">
-                    {revenueStats.totalByn.toFixed(2)} BYN
-                  </p>
-                  <p className="text-[11px] text-[#9DA3C2]">
-                    ≈ {Math.round(revenueStats.totalRub)} ₽
-                  </p>
+                  {revenueSource === 'stars' ? (
+                    <>
+                      <p className="text-lg font-semibold text-[#E6C27A] mt-0.5">
+                        {revenueStats.totalStars} ⭐
+                      </p>
+                      <p className="text-[11px] text-[#9DA3C2]">
+                        ≈ {revenueStats.totalByn.toFixed(2)} BYN
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-lg font-semibold text-[#E6C27A] mt-0.5">
+                        {revenueStats.totalByn.toFixed(2)} BYN
+                      </p>
+                      <p className="text-[11px] text-[#9DA3C2]">
+                        ≈ {Math.round(revenueStats.totalRub)} ₽
+                        {revenueSource === 'all' && revenueStats.totalStars > 0
+                          ? ` · ${revenueStats.totalStars} ⭐`
+                          : ''}
+                      </p>
+                    </>
+                  )}
                 </div>
                 <div className="lunea-card rounded-2xl p-3.5">
                   <p className="text-[10px] text-[#9DA3C2]">Оплат / Средний чек</p>
