@@ -73,7 +73,7 @@ export default function PersonDataFields({
               <span className="text-[#E6C27A] font-semibold">*</span>
             )}
           </label>
-          <div className="relative flex items-center h-[44px] rounded-full bg-[#0B0D1E] border border-[#E6C27A]/25 focus-within:border-[#E6C27A] px-3 overflow-hidden">
+          <div className="relative flex items-center h-[44px] rounded-full bg-[#0B0D1E] border border-[#E6C27A]/25 focus-within:border-[#E6C27A] px-3">
             <input
               type="date"
               required={requiredDate}
@@ -89,7 +89,7 @@ export default function PersonDataFields({
           <label className="block text-xs text-[#9DA3C2] mb-1.5 pl-3 truncate">
             Точное время
           </label>
-          <div className="relative flex items-center h-[44px] rounded-full bg-[#0B0D1E] border border-[#E6C27A]/25 focus-within:border-[#E6C27A] px-3 overflow-hidden">
+          <div className="relative flex items-center h-[44px] rounded-full bg-[#0B0D1E] border border-[#E6C27A]/25 focus-within:border-[#E6C27A] px-3">
             {!birthTime && (
               <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-[#9DA3C2]/55">
                 Не указано

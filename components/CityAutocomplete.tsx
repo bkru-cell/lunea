@@ -84,6 +84,13 @@ export function CityAutocomplete({
         onFocus={() => {
           if (options.length > 0) setOpen(true);
         }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            setOpen(false);
+            e.currentTarget.blur();
+          }
+        }}
         placeholder={placeholder}
         autoComplete="off"
         className={className}
@@ -98,8 +105,10 @@ export function CityAutocomplete({
               <button
                 key={opt.value}
                 type="button"
-                onPointerDown={(e) => {
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
                   e.preventDefault();
+                  e.stopPropagation();
                   skipNextFetch.current = true;
                   onChange(opt.value);
                   setOpen(false);
