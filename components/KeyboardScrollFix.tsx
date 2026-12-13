@@ -7,11 +7,15 @@ export function KeyboardScrollFix() {
     let blurTimer: ReturnType<typeof setTimeout> | null = null;
     let activeScroller: HTMLElement | null = null;
 
-    const isField = (el: EventTarget | null): el is HTMLElement =>
-      el instanceof HTMLElement &&
-      (el.tagName === 'INPUT' ||
-        el.tagName === 'TEXTAREA' ||
-        el.tagName === 'SELECT');
+    const isField = (el: EventTarget | null): el is HTMLElement => {
+      if (!(el instanceof HTMLElement)) return false;
+      if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
+      if (el.tagName === 'INPUT') {
+        const type = (el as HTMLInputElement).type?.toLowerCase() || 'text';
+        return !['date', 'time', 'datetime-local', 'month', 'week', 'checkbox', 'radio'].includes(type);
+      }
+      return false;
+    };
 
     const findScrollParent = (el: HTMLElement): HTMLElement | null => {
       let parent = el.parentElement;
