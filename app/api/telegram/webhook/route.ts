@@ -119,7 +119,7 @@ export async function POST(req: NextRequest) {
           product_code: offer.planCode,
           amount_rub: offer.priceRub,
           amount_stars: starsPaid,
-          payment_method: 'telegram_stars',
+          payment_method: 'stars',
           status: 'paid',
           external_payment_id: chargeId,
           meta: {

@@ -95,7 +95,7 @@ function getOrderRub(o: AdminOrderRow): number {
 function isStarsOrder(o: AdminOrderRow): boolean {
   const raw = o as unknown as { payment_method?: string; amount_stars?: number };
   return (
-    String(raw.payment_method || o.provider || '').toLowerCase() === 'telegram_stars' ||
+    ['stars', 'telegram_stars'].includes(String(raw.payment_method || o.provider || '').toLowerCase()) ||
     String(o.currency || '').toUpperCase() === 'XTR' ||
     Number(raw.amount_stars || 0) > 0
   );
