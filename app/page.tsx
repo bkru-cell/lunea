@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import OnboardingFlow from '@/components/OnboardingFlow';
+import TermsGateModal from '@/components/TermsGateModal';
 import BottomNav, { NavTab } from '@/components/BottomNav';
 import TodayScreen from '@/components/screens/TodayScreen';
 import RelationsScreen from '@/components/screens/RelationsScreen';
@@ -93,6 +94,10 @@ export default function LuneaHomePage() {
         <p className="text-xs text-[#9DA3C2] mt-2 max-w-xs">{error}</p>
       </div>
     );
+  }
+
+  if (!user.terms_accepted_at) {
+    return <TermsGateModal user={user} onAccepted={setUser} />;
   }
 
   if (!user.onboarding_completed) {

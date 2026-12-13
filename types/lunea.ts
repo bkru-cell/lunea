@@ -16,6 +16,8 @@ export interface UserProfile {
   birth_city: string | null;
   main_focus: MainFocus | null;
   onboarding_completed: boolean;
+  terms_accepted_at?: string | null;
+  terms_version?: string | null;
 
   plan_code: PlanCode;
   subscription_expires_at: string | null;
