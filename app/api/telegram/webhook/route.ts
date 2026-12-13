@@ -56,6 +56,19 @@ export async function POST(req: NextRequest) {
 
       const supabase = getSupabaseAdminClient();
       const fromTgId = update?.message?.from?.id || parsed.tg;
+      const chargeId = payment.telegram_payment_charge_id || null;
+
+      // Защита от повторного вебхука
+      if (chargeId) {
+        const { data: existing } = await supabase
+          .from('orders')
+          .select('id')
+          .eq('external_payment_id', chargeId)
+          .limit(1);
+        if (existing && existing.length > 0) {
+          return NextResponse.json({ ok: true });
+        }
+      }
 
       let userRow = null;
       if (parsed.u) {
@@ -73,18 +86,6 @@ export async function POST(req: NextRequest) {
           .eq('telegram_id', fromTgId)
           .single();
         userRow = data;
-      }
-
-      const chargeId = payment.telegram_payment_charge_id || null;
-      if (chargeId) {
-        const { data: existing } = await supabase
-          .from('orders')
-          .select('id')
-          .contains('metadata', { telegram_payment_charge_id: chargeId })
-          .limit(1);
-        if (existing && existing.length > 0) {
-          return NextResponse.json({ ok: true });
-        }
       }
 
       if (userRow) {
@@ -111,21 +112,29 @@ export async function POST(req: NextRequest) {
         const nextPaidReadings =
           (userRow.paid_deep_readings_left || 0) + offer.sosCredits;
 
-        await supabase.from('orders').insert({
+        const starsPaid = Number(payment.total_amount || offer.priceStars);
+
+        const { error: orderErr } = await supabase.from('orders').insert({
           user_id: userRow.id,
-          plan_code: offer.planCode,
+          product_code: offer.planCode,
           amount_rub: offer.priceRub,
-          currency: 'XTR',
+          amount_stars: starsPaid,
+          payment_method: 'telegram_stars',
           status: 'paid',
-          provider: 'telegram_stars',
-          metadata: {
+          external_payment_id: chargeId,
+          meta: {
             title: offer.title,
+            plan_code: offer.planCode,
             amount_byn: offer.priceByn,
             amount_rub: offer.priceRub,
-            stars: payment.total_amount || offer.priceStars,
-            telegram_payment_charge_id: payment.telegram_payment_charge_id || null,
+            stars: starsPaid,
+            telegram_payment_charge_id: chargeId,
           },
         });
+
+        if (orderErr) {
+          console.error('Order insert error:', orderErr);
+        }
 
         await supabase
           .from('users')

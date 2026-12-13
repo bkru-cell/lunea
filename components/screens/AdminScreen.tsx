@@ -75,25 +75,36 @@ function getAdminTelegramId(): number {
   return 685230653;
 }
 
+function getOrderMeta(o: AdminOrderRow): Record<string, unknown> {
+  const raw = o as unknown as { meta?: Record<string, unknown>; metadata?: Record<string, unknown> };
+  return raw.meta || raw.metadata || {};
+}
+
 function getOrderByn(o: AdminOrderRow): number {
-  if (typeof o.metadata?.amount_byn === 'number') return o.metadata.amount_byn;
-  const rub = Number(o.amount_rub || o.metadata?.amount_rub || 0);
+  const meta = getOrderMeta(o);
+  if (typeof meta.amount_byn === 'number') return meta.amount_byn;
+  const rub = Number(o.amount_rub || meta.amount_rub || 0);
   return Number((rub / 28).toFixed(2));
 }
 
 function getOrderRub(o: AdminOrderRow): number {
-  return Number(o.amount_rub || o.metadata?.amount_rub || 0);
+  const meta = getOrderMeta(o);
+  return Number(o.amount_rub || meta.amount_rub || 0);
 }
 
 function isStarsOrder(o: AdminOrderRow): boolean {
+  const raw = o as unknown as { payment_method?: string; amount_stars?: number };
   return (
-    String(o.provider || '').toLowerCase() === 'telegram_stars' ||
-    String(o.currency || '').toUpperCase() === 'XTR'
+    String(raw.payment_method || o.provider || '').toLowerCase() === 'telegram_stars' ||
+    String(o.currency || '').toUpperCase() === 'XTR' ||
+    Number(raw.amount_stars || 0) > 0
   );
 }
 
 function getOrderStars(o: AdminOrderRow): number {
-  return Number(o.metadata?.stars || 0);
+  const raw = o as unknown as { amount_stars?: number };
+  const meta = getOrderMeta(o);
+  return Number(raw.amount_stars || meta.stars || 0);
 }
 
 function formatDate(iso?: string | null): string {
@@ -467,12 +478,12 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
     const byHour: Record<number, number> = {};
 
     for (const o of filteredOrders) {
-      const p = String(o.plan_code || 'sos');
+      const p = String((o as unknown as { product_code?: string }).product_code || o.plan_code || 'sos');
       byPlan[p] = byPlan[p] || { count: 0, byn: 0 };
       byPlan[p].count += 1;
       byPlan[p].byn += getOrderByn(o);
 
-      const prov = String(o.provider || 'manual');
+      const prov = String((o as unknown as { payment_method?: string }).payment_method || o.provider || 'manual');
       byProvider[prov] = byProvider[prov] || { count: 0, byn: 0 };
       byProvider[prov].count += 1;
       byProvider[prov].byn += getOrderByn(o);
@@ -501,7 +512,7 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
       const mk = getMonthKey(o.created_at);
       if (!mk) continue;
       monthMap[mk] = monthMap[mk] || {};
-      const p = String(o.plan_code || 'sos');
+      const p = String((o as unknown as { product_code?: string }).product_code || o.plan_code || 'sos');
       monthMap[mk][p] = (monthMap[mk][p] || 0) + 1;
     }
     const months = Object.entries(monthMap).sort((a, b) => b[0].localeCompare(a[0]));
