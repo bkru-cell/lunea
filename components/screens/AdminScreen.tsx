@@ -1155,6 +1155,43 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
                   </div>
                 )}
               </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!selectedUser) return;
+                    try {
+                      const res = await fetch('/api/admin/subscription', {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          'x-telegram-id': String(getAdminTelegramId() || ''),
+                        },
+                        body: JSON.stringify({
+                          user_id: selectedUser.id,
+                          action: 'revoke',
+                          reason: 'Manual revoke in CRM',
+                        }),
+                      });
+                      const data = await res.json();
+                      if (!res.ok) throw new Error(data.error || 'Не удалось снять подписку');
+                      const nextUser = {
+                        ...selectedUser,
+                        plan_code: 'free',
+                        subscription_expires_at: null,
+                      };
+                      setSelectedUser(nextUser);
+                      setEditPlan('free');
+                      setUsers((prev) =>
+                        prev.map((u) => (u.id === selectedUser.id ? nextUser : u))
+                      );
+                    } catch (e) {
+                      alert(e instanceof Error ? e.message : 'Ошибка снятия подписки');
+                    }
+                  }}
+                  className="w-full py-2 rounded-xl bg-rose-500/15 border border-rose-400/35 text-rose-200 text-xs font-medium active:scale-[0.99] transition"
+                >
+                  Убрать подписку (Free)
+                </button>
 
               <div className="grid grid-cols-2 gap-2">
                 <label className="text-[10px] text-[#9DA3C2] space-y-1">
