@@ -1,0 +1,143 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getSupabaseAdminClient } from '@/lib/supabase';
+import { OFFERS, PlanOfferKey } from '@/app/api/orders/route';
+
+async function tgCall(botToken: string, method: string, body: Record<string, unknown>) {
+  await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function POST(req: NextRequest) {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!botToken) {
+    return NextResponse.json({ ok: false, error: 'No bot token' }, { status: 500 });
+  }
+
+  try {
+    const update = await req.json();
+
+    // 1. Обязательное подтверждение платежа (в течение 10 секунд)
+    if (update?.pre_checkout_query) {
+      const pcq = update.pre_checkout_query;
+      let valid = false;
+      try {
+        const parsed = JSON.parse(pcq.invoice_payload || '{}');
+        valid = Boolean(OFFERS[parsed.k as PlanOfferKey]);
+      } catch {
+        valid = false;
+      }
+
+      await tgCall(botToken, 'answerPreCheckoutQuery', {
+        pre_checkout_query_id: pcq.id,
+        ok: valid,
+        ...(valid ? {} : { error_message: 'Тариф больше не доступен' }),
+      });
+
+      return NextResponse.json({ ok: true });
+    }
+
+    // 2. Успешная оплата Telegram Stars
+    const payment = update?.message?.successful_payment;
+    if (payment) {
+      let parsed: { u?: string; tg?: number; k?: string } = {};
+      try {
+        parsed = JSON.parse(payment.invoice_payload || '{}');
+      } catch {
+        parsed = {};
+      }
+
+      const offer = OFFERS[parsed.k as PlanOfferKey];
+      if (!offer) {
+        return NextResponse.json({ ok: true });
+      }
+
+      const supabase = getSupabaseAdminClient();
+      const fromTgId = update?.message?.from?.id || parsed.tg;
+
+      let userRow = null;
+      if (parsed.u) {
+        const { data } = await supabase
+          .from('users')
+          .select('*')
+          .eq('id', parsed.u)
+          .single();
+        userRow = data;
+      }
+      if (!userRow && fromTgId) {
+        const { data } = await supabase
+          .from('users')
+          .select('*')
+          .eq('telegram_id', fromTgId)
+          .single();
+        userRow = data;
+      }
+
+      if (userRow) {
+        const currentExpiryMs = userRow.subscription_expires_at
+          ? new Date(userRow.subscription_expires_at).getTime()
+          : 0;
+        const baseMs = Math.max(
+          Date.now(),
+          Number.isFinite(currentExpiryMs) ? currentExpiryMs : 0
+        );
+
+        const nextExpiresAt =
+          offer.days > 0
+            ? new Date(baseMs + offer.days * 24 * 60 * 60 * 1000).toISOString()
+            : userRow.subscription_expires_at || null;
+
+        const nextPlanCode =
+          offer.days > 0
+            ? offer.planCode
+            : userRow.plan_code === 'free'
+            ? 'sos'
+            : userRow.plan_code;
+
+        const nextPaidReadings =
+          (userRow.paid_deep_readings_left || 0) + offer.sosCredits;
+
+        await supabase.from('orders').insert({
+          user_id: userRow.id,
+          plan_code: offer.planCode,
+          amount_rub: offer.priceRub,
+          currency: 'XTR',
+          status: 'paid',
+          provider: 'telegram_stars',
+          metadata: {
+            title: offer.title,
+            amount_byn: offer.priceByn,
+            amount_rub: offer.priceRub,
+            stars: payment.total_amount || offer.priceStars,
+            telegram_payment_charge_id: payment.telegram_payment_charge_id || null,
+          },
+        });
+
+        await supabase
+          .from('users')
+          .update({
+            plan_code: nextPlanCode,
+            subscription_expires_at: nextExpiresAt,
+            paid_deep_readings_left: nextPaidReadings,
+          })
+          .eq('id', userRow.id);
+      }
+
+      if (fromTgId) {
+        await tgCall(botToken, 'sendMessage', {
+          chat_id: fromTgId,
+          text: `✨ Оплата прошла успешно!\nТариф «${offer.title}» уже активирован в LUNÉA.`,
+        });
+      }
+
+      return NextResponse.json({ ok: true });
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error('Telegram webhook error:', error);
+    return NextResponse.json({ ok: true });
+  }
+}

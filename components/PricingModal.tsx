@@ -77,22 +77,63 @@ export default function PricingModal({
     setBuyingKey(offerKey);
     setError('');
     try {
-      const res = await fetch('/api/orders', {
+      const tg = (
+        window as unknown as {
+          Telegram?: {
+            WebApp?: {
+              openInvoice?: (url: string, cb?: (status: string) => void) => void;
+            };
+          };
+        }
+      ).Telegram?.WebApp;
+
+      if (!tg?.openInvoice) {
+        throw new Error('Открой LUNÉA внутри Telegram, чтобы оплатить через Stars');
+      }
+
+      const res = await fetch('/api/payments/stars', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           userId: user.id,
-          user,
+          telegramId: user.telegram_id,
           offerKey,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Не удалось оформить тариф');
-      if (data.user) onPurchased(data.user);
-      onClose();
+      if (!res.ok || !data.invoiceUrl) {
+        throw new Error(data.error || 'Не удалось создать счёт');
+      }
+
+      tg.openInvoice(data.invoiceUrl, async (status: string) => {
+        if (status === 'paid') {
+          // Ждём 1 сек, пока вебхук обновит базу, и подтягиваем свежий профиль
+          for (let attempt = 0; attempt < 3; attempt++) {
+            await new Promise((r) => setTimeout(r, 900));
+            try {
+              const syncRes = await fetch(
+                `/api/payments/stars?userId=${encodeURIComponent(user.id)}`
+              );
+              const syncData = await syncRes.json();
+              if (syncRes.ok && syncData.user) {
+                onPurchased(syncData.user);
+                break;
+              }
+            } catch {
+              // ignore and retry
+            }
+          }
+          setBuyingKey(null);
+          onClose();
+        } else if (status === 'failed') {
+          setError('Оплата не прошла. Попробуй ещё раз.');
+          setBuyingKey(null);
+        } else {
+          setBuyingKey(null);
+        }
+      });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Ошибка оплаты');
-    } finally {
       setBuyingKey(null);
     }
   };
