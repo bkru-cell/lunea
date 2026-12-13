@@ -20,7 +20,7 @@ export const OFFERS: Record<
     title: '✨ Искра · 5 разборов',
     priceByn: 4.99,
     priceRub: 149,
-    priceStars: 75,
+    priceStars: 1,
     planCode: 'sos',
     days: 0,
     sosCredits: 5,
