@@ -277,28 +277,84 @@ export default function CompanionScreen({
         </div>
 
         {/* Поле ввода */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            sendMessage(input);
-          }}
-          className="flex gap-2 pt-1"
-        >
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Напиши, что у тебя на душе..."
-            className="flex-1 rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 px-3.5 py-2.5 text-xs text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
-          />
-          <button
-            type="submit"
-            disabled={sending || !input.trim()}
-            className="px-4 py-2.5 rounded-xl lunea-gold-btn text-xs disabled:opacity-40"
+        {attachedPhotos.length > 0 && (
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between text-[10px] text-[#E6C27A]">
+                <span>Прикреплено фото: {attachedPhotos.length}/5</span>
+                <span>
+                  {['week', 'month', 'year'].includes(user.plan_code) || user.is_admin
+                    ? 'Безлимит по подписке'
+                    : 'Стоимость отправки: 1 разбор'}
+                </span>
+              </div>
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {attachedPhotos.map((p) => (
+                  <div key={p.id} className="relative shrink-0">
+                    <img
+                      src={p.preview}
+                      alt="preview"
+                      className="w-12 h-12 rounded-xl object-cover border border-[#E6C27A]/35"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAttachedPhotos((prev) =>
+                          prev.filter((item) => item.id !== p.id)
+                        )
+                      }
+                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-[#0B0D1E] border border-white/20 text-[10px] text-[#F7F5F0] flex items-center justify-center"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendMessage(input);
+            }}
+            className="flex gap-2 pt-1 items-center"
           >
-            Отправить
-          </button>
-        </form>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleSelectPhotos}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={sending || attachedPhotos.length >= 5}
+              onClick={() => fileInputRef.current?.click()}
+              title="Прикрепить до 5 фото (1 разбор)"
+              className="w-10 h-10 rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 text-sm text-[#E6C27A] flex items-center justify-center shrink-0 disabled:opacity-40"
+            >
+              📎
+            </button>
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={
+                attachedPhotos.length > 0
+                  ? 'Задай вопрос по фото...'
+                  : 'Напиши, что у тебя на душе...'
+              }
+              className="flex-1 min-w-0 rounded-xl bg-[#0B0D1E] border border-[#E6C27A]/25 px-3.5 py-2.5 text-xs text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
+            />
+            <button
+              type="submit"
+              disabled={sending || (!input.trim() && attachedPhotos.length === 0)}
+              className="px-4 py-2.5 rounded-xl lunea-gold-btn text-xs disabled:opacity-40 shrink-0"
+            >
+              {attachedPhotos.length > 0 ? 'Разбор' : 'Отправить'}
+            </button>
+          </form>
       </section>
     </div>
   );
