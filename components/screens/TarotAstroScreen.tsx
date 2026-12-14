@@ -606,7 +606,7 @@ export default function TarotAstroScreen({
                       </div>
                     </button>
                   );
-                })}
+                }))}
               </div>
 
               <div className="text-center pt-0.5">
@@ -1005,7 +1005,7 @@ export default function TarotAstroScreen({
                       )}
                     </div>
                   );
-                })}
+                }))}
               </div>
             </section>
           )}
