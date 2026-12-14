@@ -465,7 +465,7 @@ export default function TarotAstroScreen({
         <button
           type="button"
           onClick={() => setSection('matrix')}
-          className={py-2.5 rounded-xl text-xs font-medium transition-all ${section === 'matrix' ? 'lunea-gold-btn' : 'text-[#9DA3C2]'}}
+          className={`py-2.5 rounded-xl text-xs font-medium transition-all ${section === 'matrix' ? 'lunea-gold-btn' : 'text-[#9DA3C2]'}`}
         >
           💎 Матрица
         </button>
@@ -1003,6 +1003,15 @@ export default function TarotAstroScreen({
             </section>
           )}
         </div>
+      )}
+
+      {section === 'matrix' && (
+        <DestinyMatrixSection
+          user={user}
+          onUserUpdate={onUserUpdate}
+          onOpenPaywall={onOpenPaywall}
+          onDiscussInChat={onDiscussInChat}
+        />
       )}
     </div>
   );
