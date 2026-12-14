@@ -1,14 +1,10 @@
 import { consumeReadingOrCheckLimit } from '@/lib/limits';
 import { fetchGeminiWithFallback } from '@/lib/gemini';
+import { calculateAstroChart } from '@/lib/astro';
 export const maxDuration = 60;
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase';
-
-interface SignInfo {
-  name: string;
-  element: string;
-}
 
 export interface CompatibilitySection {
   id: string;
@@ -16,35 +12,6 @@ export interface CompatibilitySection {
   title: string;
   subtitle: string;
   content: string;
-}
-
-function getSignInfo(dateStr: string): SignInfo {
-  const [, mStr, dStr] = (dateStr || '').split('-');
-  const m = Number(mStr);
-  const d = Number(dStr);
-  if ((m === 3 && d >= 21) || (m === 4 && d <= 19))
-    return { name: 'Овен', element: 'Огонь' };
-  if ((m === 4 && d >= 20) || (m === 5 && d <= 20))
-    return { name: 'Телец', element: 'Земля' };
-  if ((m === 5 && d >= 21) || (m === 6 && d <= 20))
-    return { name: 'Близнецы', element: 'Воздух' };
-  if ((m === 6 && d >= 21) || (m === 7 && d <= 22))
-    return { name: 'Рак', element: 'Вода' };
-  if ((m === 7 && d >= 23) || (m === 8 && d <= 22))
-    return { name: 'Лев', element: 'Огонь' };
-  if ((m === 8 && d >= 23) || (m === 9 && d <= 22))
-    return { name: 'Дева', element: 'Земля' };
-  if ((m === 9 && d >= 23) || (m === 10 && d <= 22))
-    return { name: 'Весы', element: 'Воздух' };
-  if ((m === 10 && d >= 23) || (m === 11 && d <= 21))
-    return { name: 'Скорпион', element: 'Вода' };
-  if ((m === 11 && d >= 22) || (m === 12 && d <= 21))
-    return { name: 'Стрелец', element: 'Огонь' };
-  if ((m === 12 && d >= 22) || (m === 1 && d <= 19))
-    return { name: 'Козерог', element: 'Земля' };
-  if ((m === 1 && d >= 20) || (m === 2 && d <= 18))
-    return { name: 'Водолей', element: 'Воздух' };
-  return { name: 'Рыбы', element: 'Вода' };
 }
 
 export async function GET(req: NextRequest) {
@@ -70,23 +37,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-        const body = await req.json();
-
-    const limitCheck = await consumeReadingOrCheckLimit(body?.userId);
-    if (!limitCheck.allowed) {
-      return NextResponse.json(
-        {
-          error: limitCheck.error,
-          code: limitCheck.code,
-          limitReached: limitCheck.code === 'NO_CREDITS',
-        },
-        { status: limitCheck.status }
-      );
-    }
+    const body = await req.json();
     const {
       userId,
       isCustomPair = false,
-      pairType = 'wm',
       userBirthDate,
       person1Name,
       person1BirthDate,
@@ -121,6 +75,8 @@ export async function POST(req: NextRequest) {
     let firstPersonBirthDate = isCustomPair
       ? String(person1BirthDate)
       : userBirthDate || '1999-05-15';
+    let firstPersonBirthTime = isCustomPair ? String(person1BirthTime || '').trim() : '';
+    let firstPersonBirthCity = isCustomPair ? String(person1BirthCity || '').trim() : '';
 
     if (userId && !isCustomPair) {
       try {
@@ -136,6 +92,8 @@ export async function POST(req: NextRequest) {
           firstPersonName =
             dbUser.display_name || dbUser.first_name || 'подруга';
           if (dbUser.birth_date) firstPersonBirthDate = dbUser.birth_date;
+          if (dbUser.birth_time) firstPersonBirthTime = dbUser.birth_time;
+          if (dbUser.birth_city) firstPersonBirthCity = dbUser.birth_city;
         }
         if (dbMem) userMemory = dbMem;
       } catch {
@@ -143,13 +101,62 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const seed = `${firstPersonBirthDate}:${partnerBirthDate}:${firstPersonName.toLowerCase()}:${cleanPartnerName.toLowerCase()}`
+    const cleanPartnerTime = String(partnerBirthTime || '').trim();
+    const cleanPartnerCity = String(partnerBirthCity || '').trim();
+
+    // 1. Проверяем, не считал ли пользователь уже точно такую же пару (кэш)
+    if (userId) {
+      try {
+        const { data: existingPairs } = await supabase
+          .from('compatibility_pairs')
+          .select('*')
+          .eq('user_id', userId)
+          .eq('partner_birth_date', partnerBirthDate)
+          .order('created_at', { ascending: false })
+          .limit(10);
+
+        const match = (existingPairs || []).find((p: any) => {
+          const a = p?.analysis || {};
+          return (
+            Boolean(a.is_custom_pair) === Boolean(isCustomPair) &&
+            String(a.person1_birth_date || '') === String(firstPersonBirthDate) &&
+            String(p.partner_birth_time || '') === cleanPartnerTime &&
+            String(p.partner_birth_city || '').toLowerCase() === cleanPartnerCity.toLowerCase()
+          );
+        });
+
+        if (match) {
+          return NextResponse.json({ pair: match, cached: true });
+        }
+      } catch {
+        // продолжаем расчёт
+      }
+    }
+
+    // 2. Списываем лимит только для новой пары
+    const limitCheck = await consumeReadingOrCheckLimit(userId);
+    if (!limitCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: limitCheck.error,
+          code: limitCheck.code,
+          limitReached: limitCheck.code === 'NO_CREDITS',
+        },
+        { status: limitCheck.status }
+      );
+    }
+
+    // 3. Точный расчёт планет обоих партнёров
+    const [p1Astro, p2Astro] = await Promise.all([
+      calculateAstroChart(firstPersonBirthDate, firstPersonBirthTime, firstPersonBirthCity),
+      calculateAstroChart(partnerBirthDate, cleanPartnerTime, cleanPartnerCity),
+    ]);
+
+    const seed = `${firstPersonBirthDate}:${partnerBirthDate}`
       .split('')
       .reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
 
     let score = 68 + (seed % 27);
-    const userSign = getSignInfo(firstPersonBirthDate);
-    const partnerSign = getSignInfo(partnerBirthDate);
     const displayPairTitle = isCustomPair
       ? `${firstPersonName} + ${cleanPartnerName}`
       : cleanPartnerName;
@@ -171,45 +178,58 @@ export async function POST(req: NextRequest) {
       person1_name: firstPersonName,
       person1_birth_date: firstPersonBirthDate,
       person2_name: cleanPartnerName,
-      user_sign: userSign.name,
-      partner_sign: partnerSign.name,
-      short_summary: `Союз ${userSign.name} (${userSign.element}) и ${partnerSign.name} (${partnerSign.element}): яркое притяжение и живой обмен энергией, где важно бережно слышать ритм друг друга.`,
-      attraction: `Союз ${userSign.name} (${userSign.element}) и ${partnerSign.name} (${partnerSign.element}) держится на живом интересе и разном ритме — они способны хорошо дополнять друг друга.`,
+      user_sign: p1Astro.sun,
+      partner_sign: p2Astro.sun,
+      short_summary: `Союз ${p1Astro.sun} (${p1Astro.sunElement}) и ${p2Astro.sun} (${p2Astro.sunElement}): яркое притяжение и живой обмен энергией.`,
+      attraction: `Союз ${p1Astro.sun} и ${p2Astro.sun} держится на живом интересе и разном ритме.`,
       conflict_trigger:
-        'Напряжение возникает, когда один уходит в молчание или закрытость, а другой пытается сразу прояснить всё до конца.',
+        'Напряжение возникает, когда один уходит в молчание, а другой пытается сразу прояснить всё до конца.',
       closeness_tip:
-        'Лучше всего работает спокойный формат «я чувствую..., мне важно...» без обвинений и ультиматумов.',
+        'Лучше всего работает спокойный формат «я чувствую..., мне важно...» без обвинений.',
       sections: [
+        {
+          id: 'karma',
+          emoji: '✨',
+          title: 'Зачем вы встретились и кармические уроки',
+          subtitle: 'Смысл встречи, цели пары и чему вы учите друг друга',
+          content: `Союз стихий ${p1Astro.sunElement} и ${p2Astro.sunElement} учит обоих балансу между личными границами и глубоким доверием.`,
+        },
         {
           id: 'love',
           emoji: '💕',
-          title: 'Любовь, химия и притяжение',
-          subtitle: 'Что цепляет друг в друге и как раскрываются чувства',
-          content: `Союз стихий ${userSign.element} и ${partnerSign.element} создаёт заметную искру. Они по-разному проявляют симпатию, но именно это различие держит интерес живым.`,
+          title: 'Любовь, роли и духовная близость',
+          subtitle: 'Как ведут себя женщина и мужчина, притяжение и язык любви',
+          content: `Венера в знаке ${p1Astro.venus} и Венера в знаке ${p2Astro.venus} создают заметную искру и особенный стиль сближения.`,
         },
         {
           id: 'sex',
           emoji: '🔥',
           title: 'Секс, страсть и телесная близость',
-          subtitle: 'Темперамент, желания и уровень доверия',
-          content:
-            'Близость в этой паре напрямую зависит от эмоционального фона. Когда между ними нет недосказанности и спешки, страсть раскрывается глубоко и естественно.',
+          subtitle: 'Темперамент, энергия Марса и химия в постели',
+          content: `Марс в знаке ${p1Astro.mars} и Марс в знаке ${p2Astro.mars} задают яркий темперамент и динамику притяжения.`,
         },
         {
           id: 'family',
           emoji: '🏡',
-          title: 'Брак, семья и домашний очаг',
-          subtitle: 'Быт, уют, распределение ролей и долгосрочность',
-          content:
-            'В быту важно заранее договориться о личном пространстве и зоне ответственности, чтобы мелкие привычки не копились в скрытое раздражение.',
+          title: 'Быт, семья и ресурсы пары',
+          subtitle: 'От чего наполняется пара, домашний очаг и общие планы',
+          content: `Луны в знаках ${p1Astro.moon} и ${p2Astro.moon} показывают, что для уюта обоим важна эмоциональная честность и личное пространство.`,
         },
         {
           id: 'business',
           emoji: '💼',
-          title: 'Бизнес, деньги и общие цели',
-          subtitle: 'Совместные проекты, финансы и партнёрство',
+          title: 'Деньги в паре и общие цели',
+          subtitle: 'Финансовая энергия, проекты и поддержка друг друга',
           content:
-            'Они способны усилить друг друга в общих задачах, если один берёт на себя стратегию и вдохновение, а второй — структуру и контроль деталей.',
+            'Они способны усилить друг друга в общих задачах, если заранее договорятся о ролях и зонах ответственности.',
+        },
+        {
+          id: 'conflicts',
+          emoji: '⚡',
+          title: 'Сложности, риски и что проработать каждому',
+          subtitle: 'Возможные причины отдаления и главные точки роста',
+          content:
+            'Главный риск — копить недосказанность. Регулярные честные разговоры без ультиматумов быстро возвращают тепло.',
         },
       ],
     };
@@ -217,36 +237,21 @@ export async function POST(req: NextRequest) {
     const geminiKey = process.env.GEMINI_API_KEY?.trim();
     if (geminiKey) {
       try {
-        const astroText = !isCustomPair
-          ? userMemory?.astro_summary?.summary_text || ''
-          : '';
-
-        const pairDescription = isCustomPair
-          ? [
-              `Женщина: ${firstPersonName}, дата рождения ${firstPersonBirthDate}, знак ${userSign.name} (${userSign.element}).`,
-              person1BirthTime ? `Время рождения женщины: ${person1BirthTime}.` : '',
-              person1BirthCity ? `Город рождения женщины: ${person1BirthCity}.` : '',
-              `Мужчина: ${cleanPartnerName}, дата рождения ${partnerBirthDate}, знак ${partnerSign.name} (${partnerSign.element}).`,
-              partnerBirthTime ? `Время рождения мужчины: ${partnerBirthTime}.` : '',
-              partnerBirthCity ? `Город рождения мужчины: ${partnerBirthCity}.` : '',
-            ]
-          : [
-              `Пользователь: ${firstPersonName}, дата рождения ${firstPersonBirthDate}, знак ${userSign.name} (${userSign.element}).`,
-              astroText ? `Астро-профиль пользователя: ${astroText}.` : '',
-              `Партнёр: ${cleanPartnerName}, дата рождения ${partnerBirthDate}, знак ${partnerSign.name} (${partnerSign.element}).`,
-              partnerBirthTime ? `Время рождения партнёра: ${partnerBirthTime}.` : '',
-              partnerBirthCity ? `Город рождения партнёра: ${partnerBirthCity}.` : '',
-            ];
+        const pairDescription = [
+          `${isCustomPair ? 'Женщина' : 'Пользователь'}: ${firstPersonName}, дата ${firstPersonBirthDate}. Точные планеты: Солнце — ${p1Astro.sun} (${p1Astro.sunElement}), Луна — ${p1Astro.moon}, Венера — ${p1Astro.venus}, Марс — ${p1Astro.mars}.`,
+          `${isCustomPair ? 'Мужчина' : 'Партнёр'}: ${cleanPartnerName}, дата ${partnerBirthDate}. Точные планеты: Солнце — ${p2Astro.sun} (${p2Astro.sunElement}), Луна — ${p2Astro.moon}, Венера — ${p2Astro.venus}, Марс — ${p2Astro.mars}.`,
+        ];
 
         const promptText = [
           'Ты LUNÉA — глубокий, чуткий астролог-психолог, эксперт по синастрии (совместимости пар).',
-          'ПРАВИЛА СТИЛЯ:',
+          'ПРАВИЛА:',
+          '- Используй ТОЛЬКО указанные ниже рассчитанные планеты. ЗАПРЕЩЕНО менять знаки.',
           isCustomPair
-            ? `- Пиши живо, красочно, тепло и конкретно на русском языке о паре ${firstPersonName} и ${cleanPartnerName} (в третьем лице: «в их паре», «${firstPersonName} и ${cleanPartnerName}»), без сухих шаблонов, без канцелярита и без фраз «как ИИ».`
-            : '- Пиши живо, красочно, тепло и конкретно на русском языке, на «ты», без сухих шаблонов, без канцелярита и без фраз «как ИИ».',
-          '- ОБЯЗАТЕЛЬНО объясняй простым человеческим языком любые астрологические термины, которые упоминаешь (что такое синастрия, Венера, Марс, Луна, стихии, кармический урок), чтобы текст был понятен даже тому, кто впервые слышит эти слова.',
-          '- Внутри каждого раздела делай 3–4 полноценных абзаца через двойной перенос строки (\\n\\n), с жизненными примерами (как это проявляется в переписке, в постели, в быту, в деньгах) и практическим советом.',
-          '- Без пугающего фатализма («они не созданы друг для друга»): показывай и сильные стороны, и зоны роста.',
+            ? `- Пиши живо, тепло и конкретно на русском языке о паре ${firstPersonName} и ${cleanPartnerName} (в третьем лице), без шаблонов и фраз «как ИИ».`
+            : '- Пиши живо, тепло и конкретно на русском языке, на «ты», без шаблонов и фраз «как ИИ».',
+          '- Объясняй простым языком астрологические термины (синастрия, Венера, Марс, Луна, кармический урок).',
+          '- Внутри каждого раздела делай 3–4 полноценных абзаца через двойной перенос строки (\\n\\n).',
+          '- Без пугающего фатализма: показывай и сильные стороны, и зоны роста.',
           '',
           ...pairDescription,
           '',
@@ -256,16 +261,14 @@ export async function POST(req: NextRequest) {
           '- attraction: короткая выжимка притяжения (1–2 предложения).',
           '- conflict_trigger: короткая выжимка триггера ссор (1–2 предложения).',
           '- closeness_tip: короткий главный совет паре (1–2 предложения).',
-          '- sections: массив РОВНО из 6 насыщенных разделов (в каждом content по 3–4 абзаца, 8–12 предложений):',
-          '  1. id: "love", emoji: "💕", title: "Любовь, химия и притяжение", subtitle: "Как они влюбляются, что их тянет и язык любви" — поясни, что такое синастрия и роль Венеры (планеты любви и вкуса), разбери, чем именно они цепляют друг друга.',
-          '  2. id: "sex", emoji: "🔥", title: "Секс, страсть и телесная близость", subtitle: "Темперамент, энергия Марса и химия в постели" — поясни, что Марс отвечает за страсть и импульс, а Луна за телесный комфорт; разбери их темперамент, что заводит обоих и что может гасить желание.',
-          '  3. id: "family", emoji: "🏡", title: "Брак, семья и домашний очаг", subtitle: "Быт, уют, эмоциональная безопасность и долгий союз" — поясни, что Луна отвечает за уют и быт; опиши, как они уживаются под одной крышей, как распределяют роли и что делает их дом тёплым.',
-          '  4. id: "business", emoji: "💼", title: "Бизнес, деньги и общие цели", subtitle: "Совместные проекты, финансы и деловое партнёрство" — разбери, как они относятся к деньгам, получится ли у них общий бизнес или проект, кто генератор идей, а кто опора, и где возможны споры о финансах.',
-          '  5. id: "conflicts", emoji: "⚡", title: "Общение, ссоры и главные триггеры", subtitle: "Почему возникает напряжение и как мириться без обид" — опиши реальные сценарии недопонимания именно этих двух знаков и конкретную формулу, как выходить из ссор.',
-          '  6. id: "karma", emoji: "🌀", title: "Кармическая связь и совет паре", subtitle: "Чему они учат друг друга и главный ключ к сближению" — просто объясни понятие кармической задачи пары (зачем они встретились и какой внутренний рост дают друг другу) и дай тёплый практический ориентир.',
-        ]
-          .filter(Boolean)
-          .join('\n');
+          '- sections: массив РОВНО из 6 насыщенных разделов:',
+          '  1. id: "karma", emoji: "✨", title: "Зачем вы встретились и кармические уроки", subtitle: "Смысл встречи, цели внутри пары и главные уроки" — раскрой, для чего они встретились, какие общие цели стоят перед парой и какой кармический урок им важно пройти.',
+          '  2. id: "love", emoji: "💕", title: "Любовь, роли и духовная близость", subtitle: "Как ведут себя женщина и мужчина, притяжение и глубина связи" — опираясь на Венеры и Солнца, распиши, как ведёт себя женщина в паре, как ведёт себя мужчина, и в чём их духовная близость.',
+          '  3. id: "sex", emoji: "🔥", title: "Секс, страсть и телесная близость", subtitle: "Темперамент, энергия Марса и химия в постели" — опираясь на Марсы и Луны, разбери темперамент, что заводит обоих и что может гасить желание.',
+          '  4. id: "family", emoji: "🏡", title: "Быт, семья и ресурсы пары", subtitle: "От чего наполняется пара, домашний очаг и общие планы" — опираясь на Луны, опиши, от чего пара наполняется энергией, как уживаются в быту и как выстраивают долгосрочный союз.',
+          '  5. id: "business", emoji: "💼", title: "Деньги в паре и общие цели", subtitle: "Финансовая энергия, проекты и партнёрство" — разбери, как устроены деньги в паре, что усиливает их доход вместе и где возможны финансовые разногласия.',
+          '  6. id: "conflicts", emoji: "⚡", title: "Сложности, риски и что проработать каждому", subtitle: "Возможные причины отдаления и точки роста для обоих" — разбери главные сложности, возможную причину расставания на уровне души и отдельными абзацами напиши, что важно проработать женщине и что важно проработать мужчине.',
+        ].join('\n');
 
         const aiRes = await fetchGeminiWithFallback(
           `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
@@ -277,7 +280,7 @@ export async function POST(req: NextRequest) {
             body: JSON.stringify({
               contents: [{ parts: [{ text: promptText }] }],
               generationConfig: {
-                temperature: 0.85,
+                temperature: 0.65,
                 maxOutputTokens: 8192,
                 responseMimeType: 'application/json',
                 responseSchema: {
@@ -343,8 +346,8 @@ export async function POST(req: NextRequest) {
                 person1_name: firstPersonName,
                 person1_birth_date: firstPersonBirthDate,
                 person2_name: cleanPartnerName,
-                user_sign: userSign.name,
-                partner_sign: partnerSign.name,
+                user_sign: p1Astro.sun,
+                partner_sign: p2Astro.sun,
                 short_summary: parsed.short_summary || analysis.short_summary,
                 attraction: parsed.attraction || analysis.attraction,
                 conflict_trigger:
@@ -364,8 +367,8 @@ export async function POST(req: NextRequest) {
       id: `pair-${Date.now()}`,
       partner_name: displayPairTitle,
       partner_birth_date: partnerBirthDate,
-      partner_birth_time: partnerBirthTime || null,
-      partner_birth_city: partnerBirthCity || null,
+      partner_birth_time: cleanPartnerTime || null,
+      partner_birth_city: cleanPartnerCity || null,
       score,
       analysis,
       created_at: new Date().toISOString(),
@@ -379,8 +382,8 @@ export async function POST(req: NextRequest) {
             user_id: userId,
             partner_name: displayPairTitle,
             partner_birth_date: partnerBirthDate,
-            partner_birth_time: partnerBirthTime || null,
-            partner_birth_city: partnerBirthCity?.trim() || null,
+            partner_birth_time: cleanPartnerTime || null,
+            partner_birth_city: cleanPartnerCity || null,
             score,
             analysis,
           })
@@ -388,12 +391,11 @@ export async function POST(req: NextRequest) {
           .single();
         if (data) savedPair = data;
 
-        // В личную память чата пишем только «Мои пары», чтобы чужие пары не путали AI-компаньона
         if (!isCustomPair) {
           const prevRel = Array.isArray(userMemory?.relationships_context)
             ? userMemory.relationships_context
             : [];
-          const relEntry = `Совместимость с ${cleanPartnerName} (${partnerSign.name}, ${score}%): ${analysis.attraction.slice(
+          const relEntry = `Совместимость с ${cleanPartnerName} (${p2Astro.sun}, ${score}%): ${analysis.attraction.slice(
             0,
             140
           )}`;

@@ -1,5 +1,6 @@
 import { consumeReadingOrCheckLimit } from '@/lib/limits';
 import { fetchGeminiWithFallback } from '@/lib/gemini';
+import { calculateAstroChart } from '@/lib/astro';
 export const maxDuration = 60;
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -26,22 +27,8 @@ export interface NatalChartResult {
   created_at: string;
 }
 
-function getSunSign(dateStr: string): string {
-  const [, mStr, dStr] = (dateStr || '').split('-');
-  const m = Number(mStr);
-  const d = Number(dStr);
-  if ((m === 3 && d >= 21) || (m === 4 && d <= 19)) return 'Овен';
-  if ((m === 4 && d >= 20) || (m === 5 && d <= 20)) return 'Телец';
-  if ((m === 5 && d >= 21) || (m === 6 && d <= 20)) return 'Близнецы';
-  if ((m === 6 && d >= 21) || (m === 7 && d <= 22)) return 'Рак';
-  if ((m === 7 && d >= 23) || (m === 8 && d <= 22)) return 'Лев';
-  if ((m === 8 && d >= 23) || (m === 9 && d <= 22)) return 'Дева';
-  if ((m === 9 && d >= 23) || (m === 10 && d <= 22)) return 'Весы';
-  if ((m === 10 && d >= 23) || (m === 11 && d <= 21)) return 'Скорпион';
-  if ((m === 11 && d >= 22) || (m === 12 && d <= 21)) return 'Стрелец';
-  if ((m === 12 && d >= 22) || (m === 1 && d <= 19)) return 'Козерог';
-  if ((m === 1 && d >= 20) || (m === 2 && d <= 18)) return 'Водолей';
-  return 'Рыбы';
+function buildCacheKey(birthDate: string, birthTime: string, birthCity: string): string {
+  return `${birthDate.trim()}|${birthTime.trim()}|${birthCity.trim().toLowerCase()}`;
 }
 
 export async function GET(req: NextRequest) {
@@ -76,19 +63,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-        const body = await req.json();
-
-    const limitCheck = await consumeReadingOrCheckLimit(body?.userId);
-    if (!limitCheck.allowed) {
-      return NextResponse.json(
-        {
-          error: limitCheck.error,
-          code: limitCheck.code,
-          limitReached: limitCheck.code === 'NO_CREDITS',
-        },
-        { status: limitCheck.status }
-      );
-    }
+    const body = await req.json();
     const {
       userId,
       isSelf = true,
@@ -108,32 +83,73 @@ export async function POST(req: NextRequest) {
     const cleanName = String(name || 'Ты').trim();
     const cleanTime = String(birthTime || '').trim();
     const cleanCity = String(birthCity || '').trim();
-    const sunSign = getSunSign(birthDate);
+    const cacheKey = buildCacheKey(birthDate, cleanTime, cleanCity);
+
+    const isRealUser =
+      Boolean(userId) && userId !== '00000000-0000-0000-0000-000000000001';
+
+    // 1. Проверяем кэш по тем же дате/времени/городу (карта неизменна, разбор не списывается)
+    if (isRealUser) {
+      try {
+        const supabase = getSupabaseAdminClient();
+        const { data: mem } = await supabase
+          .from('user_memory')
+          .select('astro_summary')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        const cachedMap = mem?.astro_summary?._natal_cache;
+        const cachedChart: NatalChartResult | undefined = cachedMap?.[cacheKey];
+        if (cachedChart && Array.isArray(cachedChart.sections) && cachedChart.sections.length > 0) {
+          return NextResponse.json({
+            chart: { ...cachedChart, person_name: cleanName },
+            cached: true,
+          });
+        }
+      } catch {
+        // продолжаем расчёт
+      }
+    }
+
+    // 2. Списываем лимит только для нового расчёта
+    const limitCheck = await consumeReadingOrCheckLimit(userId);
+    if (!limitCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: limitCheck.error,
+          code: limitCheck.code,
+          limitReached: limitCheck.code === 'NO_CREDITS',
+        },
+        { status: limitCheck.status }
+      );
+    }
+
+    // 3. Точный астрономический расчёт планет и Асцендента
+    const calc = await calculateAstroChart(birthDate, cleanTime, cleanCity);
 
     let chart: NatalChartResult = {
       person_name: cleanName,
       birth_date: birthDate,
       birth_time: cleanTime || undefined,
       birth_city: cleanCity || undefined,
-      sun_sign: sunSign,
-      moon_sign: 'Уточняется по карте',
-      ascendant_sign: cleanTime ? 'Уточняется по времени' : 'Нужно время рождения',
-      short_summary: `Натальная карта для ${cleanName} (${sunSign}): сильная природная интуиция, стремление к внутренней опоре и глубокому контакту с собой.`,
+      sun_sign: calc.sun,
+      moon_sign: calc.moon,
+      ascendant_sign: calc.ascendant,
+      short_summary: `Натальная карта для ${cleanName}: Солнце в знаке ${calc.sun}, Луна в знаке ${calc.moon}${calc.hasExactTime ? `, Асцендент в знаке ${calc.ascendant}` : ''}.`,
       sections: [
         {
           id: 'big_three',
           emoji: '☀️',
           title: 'Большая тройка: Солнце, Луна и Асцендент',
           subtitle: 'Ядро личности, эмоции и первое впечатление',
-          content: `Солнце в знаке ${sunSign} задаёт твой главный внутренний вектор и способ проявляться в мире. Чтобы ещё точнее раскрыть Асцендент и сетку домов, полезно указать точное время и город рождения.`,
+          content: `Солнце в знаке ${calc.sun} задаёт твой главный внутренний вектор, а Луна в знаке ${calc.moon} отвечает за эмоциональную безопасность и глубинные реакции.`,
         },
         {
           id: 'love',
           emoji: '💕',
           title: 'Любовь, Венера и отношения',
           subtitle: 'Стиль привязанности и подходящий партнёр',
-          content:
-            'В отношениях для тебя критически важны эмоциональная честность, ощущение безопасности и совпадение ритмов. Тебя отталкивает холодность и недосказанность, а раскрываешься ты рядом с теми, кто держит слово.',
+          content: `Твоя Венера находится в знаке ${calc.venus} — именно она задаёт твой вкус, притяжение и то, как ты проявляешь чувства в близости.`,
         },
         {
           id: 'career',
@@ -141,15 +157,14 @@ export async function POST(req: NextRequest) {
           title: 'Карьера, деньги и призвание',
           subtitle: 'Финансовый поток и сфера реализации',
           content:
-            'Деньги и рост приходят быстрее всего там, где ты можешь влиять на результат и видеть реальный смысл своей работы, а не просто выполнять чужие инструкции на автомате.',
+            'Деньги и рост приходят быстрее всего там, где ты можешь влиять на результат и видеть реальный смысл своей работы.',
         },
         {
           id: 'karma',
           emoji: '🌀',
           title: 'Кармический хвост и узлы (Раху / Кету)',
           subtitle: 'Главные уроки и повторяющиеся сценарии',
-          content:
-            'Твоя главная точка роста — учиться доверять собственным границам и не спасать тех, кто не просит о помощи. Как только ты выбираешь себя без чувства вины, внешние обстоятельства начинают складываться мягче.',
+          content: `Твой Южный узел (Кету) в знаке ${calc.ketu}, а Северный узел (Раху) в знаке ${calc.rahu} — это главная ось твоего жизненного роста.`,
         },
       ],
       created_at: new Date().toISOString(),
@@ -159,31 +174,38 @@ export async function POST(req: NextRequest) {
     if (geminiKey) {
       try {
         const promptText = [
-          'Ты LUNÉA — талантливый, глубокий астролог-психолог. Твоя задача — составить по-настоящему богатую, красочную, подробную натальную карту на русском языке, от которой у читателя будет ощущение «ого, это точно про меня!».',
-          'ПРАВИЛА СТИЛЯ:',
-          '- Пиши живо, образно, тепло и конкретно, без сухих шаблонов, без канцелярита и без фраз «как ИИ».',
-          '- Обязательно объясняй простым человеческим языком каждый астрологический термин (что такое Асцендент, Венера, Марс, Меркурий, Раху, Кету, кармический хвост), потому что многие читатели слышат эти слова впервые.',
-          '- Разделяй текст внутри каждого раздела на 3–4 отдельных абзаца через двойной перенос строки (\\n\\n), чтобы его было легко и приятно читать с экрана телефона.',
-          '- Давай конкретные жизненные проявления (как это выглядит в быту, в переписке, в работе, в стрессе) и практический совет в конце каждого блока.',
+          'Ты LUNÉA — талантливый, глубокий астролог-психолог. Составь богатую, точную, подробную натальную карту на русском языке.',
+          'КРИТИЧЕСКИ ВАЖНО:',
+          '- Все положения планет ниже уже рассчитаны по точным эфемеридам. ЗАПРЕЩЕНО менять знаки планет или придумывать другие.',
+          '- Пиши живо, образно, тепло и конкретно, без сухих шаблонов и фраз «как ИИ».',
+          '- Объясняй простым языком каждый астрологический термин (Асцендент, Венера, Марс, Меркурий, Раху, Кету).',
+          '- Внутри каждого раздела делай 3–4 отдельных абзаца через двойной перенос строки (\\n\\n).',
           '',
           `Имя: ${cleanName}.`,
-          `Дата рождения: ${birthDate} (Солнце: ${sunSign}).`,
-          `Время рождения: ${cleanTime || 'не указано (для Асцендента мягко поясни, что без точного времени он ориентировочный)'}.`,
-          `Город рождения: ${cleanCity || 'не указан'}.`,
+          `Дата рождения: ${birthDate}. Время: ${cleanTime || 'не указано'}. Город: ${cleanCity || 'не указан'}.`,
+          'ТОЧНЫЕ РАССЧИТАННЫЕ ПОЛОЖЕНИЯ ПЛАНЕТ:',
+          `- Солнце: ${calc.sun}`,
+          `- Луна: ${calc.moon}`,
+          `- Асцендент: ${calc.ascendant}`,
+          `- Венера: ${calc.venus}`,
+          `- Марс: ${calc.mars}`,
+          `- Меркурий: ${calc.mercury}`,
+          `- Северный узел (Раху): ${calc.rahu}`,
+          `- Южный узел (Кету / кармический хвост): ${calc.ketu}`,
           '',
-          'Верни ТОЛЬКО валидный JSON со следующими полями:',
-          `- sun_sign: знак Солнца (например, «${sunSign}»).`,
-          '- moon_sign: знак Луны по дате рождения (например, «Скорпион» или «Весы»).',
-          '- ascendant_sign: знак Асцендента (если время указано — назови знак; если не указано — напиши «Нужно время рождения»).',
-          '- short_summary: яркое, образное резюме личности на 3–4 предложения.',
-          '- sections: массив РОВНО из 7 насыщенных разделов. В КАЖДОМ поле content должно быть 3–4 полноценных абзаца (примерно 9–13 предложений):',
-          '  1. id: "big_three", emoji: "☀️", title: "Большая тройка: Солнце, Луна и Асцендент", subtitle: "Ядро личности, эмоции и первое впечатление" — сначала просто объясни разницу между Солнцем (кто ты внутри), Луной (что нужно для спокойствия и как ты переживаешь эмоции) и Асцендентом (какую «маску» и первое впечатление видят люди), затем подробно разбери их связку в этой карте.',
-          '  2. id: "love", emoji: "💕", title: "Любовь, Венера и отношения", subtitle: "Стиль привязанности, типаж партнёра и язык любви" — объясни, что Венера отвечает за вкус, притяжение и то, как человек любит; опиши, какие люди его цепляют, чего он боится в близости, как ведёт себя, когда влюблён, и какой партнёр подходит лучше всего.',
-          '  3. id: "career", emoji: "💼", title: "Карьера, деньги и призвание", subtitle: "Финансовый поток, таланты и лучшая сфера реализации" — распиши сильные профессиональные качества, подходящие сферы, как к человеку приходят деньги (через личный бренд, систему, креатив, людей), что перекрывает финансовый поток и где главный масштаб.',
-          '  4. id: "karma", emoji: "🌀", title: "Кармический хвост и узлы (Раху / Кету)", subtitle: "Главные уроки души, повторяющиеся сценарии и точка роста" — ОБЯЗАТЕЛЬНО начни с понятного объяснения: что Кету (Южный узел / «кармический хвост») — это привычный багаж, сценарии и грабли, в которые легко скатиться на автомате, а Раху (Северный узел) — это непривычный, но самый перспективный вектор роста в этой жизни. Затем подробно разбери оба узла и главные жизненные уроки этого человека.',
-          '  5. id: "mars", emoji: "🔥", title: "Марс, энергия и характер", subtitle: "Как действует, проявляет злость и отстаивает границы" — объясни, что Марс — это внутренний двигатель, либидо и способ защищать себя; опиши, как человек стартует дела, что его выводит из себя, как он ведёт себя в конфликте и где ему брать энергию при выгорании.',
-          '  6. id: "mercury", emoji: "🗣️", title: "Меркурий, мышление и общение", subtitle: "Как принимает решения, учится и ведёт диалог" — объясни, что Меркурий отвечает за ум, речь и стиль переписки; опиши, как человек обрабатывает информацию, в чём его суперсила в переговорах и общении, и какие недопонимания у него чаще всего случаются.',
-          '  7. id: "shadow", emoji: "🌙", title: "Теневые стороны и скрытый ресурс", subtitle: "Что тормозит и в чём главная внутренняя сила" — честно, но бережно разбери главные внутренние саботажники (тревоги, перфекционизм, зависимость от оценки и т.д.), а затем покажи скрытый талант и конкретный ключ, как превратить слабость в суперсилу.',
+          'Верни ТОЛЬКО валидный JSON:',
+          `- sun_sign: строго "${calc.sun}"`,
+          `- moon_sign: строго "${calc.moon}"`,
+          `- ascendant_sign: строго "${calc.ascendant}"`,
+          '- short_summary: яркое, образное резюме личности на 3–4 предложения с опорой на рассчитанные знаки.',
+          '- sections: массив РОВНО из 7 насыщенных разделов (в каждом content 3–4 абзаца):',
+          `  1. id: "big_three", emoji: "☀️", title: "Большая тройка: Солнце, Луна и Асцендент", subtitle: "Ядро личности, эмоции и первое впечатление" — разбери связку Солнце в ${calc.sun}, Луна в ${calc.moon}, Асцендент: ${calc.ascendant}.`,
+          `  2. id: "love", emoji: "💕", title: "Любовь, Венера и отношения", subtitle: "Стиль привязанности, типаж партнёра и язык любви" — разбери Венеру в ${calc.venus} и Луну в ${calc.moon}.`,
+          `  3. id: "career", emoji: "💼", title: "Карьера, деньги и призвание", subtitle: "Финансовый поток, таланты и лучшая сфера реализации" — опирайся на Солнце в ${calc.sun}, Меркурий в ${calc.mercury} и Марс в ${calc.mars}.`,
+          `  4. id: "karma", emoji: "🌀", title: "Кармический хвост и узлы (Раху / Кету)", subtitle: "Главные уроки души, повторяющиеся сценарии и точка роста" — разбери Кету в ${calc.ketu} (привычный багаж) и Раху в ${calc.rahu} (вектор роста).`,
+          `  5. id: "mars", emoji: "🔥", title: "Марс, энергия и характер", subtitle: "Как действует, проявляет злость и отстаивает границы" — разбери Марс в ${calc.mars}.`,
+          `  6. id: "mercury", emoji: "🗣️", title: "Меркурий, мышление и общение", subtitle: "Как принимает решения, учится и ведёт диалог" — разбери Меркурий в ${calc.mercury}.`,
+          '  7. id: "shadow", emoji: "🌙", title: "Теневые стороны и скрытый ресурс", subtitle: "Что тормозит и в чём главная внутренняя сила" — разбери внутренние саботажники и скрытый ресурс карты.',
         ].join('\n');
 
         const aiRes = await fetchGeminiWithFallback(
@@ -196,7 +218,7 @@ export async function POST(req: NextRequest) {
             body: JSON.stringify({
               contents: [{ parts: [{ text: promptText }] }],
               generationConfig: {
-                temperature: 0.85,
+                temperature: 0.65,
                 maxOutputTokens: 8192,
                 responseMimeType: 'application/json',
                 responseSchema: {
@@ -253,9 +275,10 @@ export async function POST(req: NextRequest) {
                 birth_date: birthDate,
                 birth_time: cleanTime || undefined,
                 birth_city: cleanCity || undefined,
-                sun_sign: parsed.sun_sign || sunSign,
-                moon_sign: parsed.moon_sign || 'Уточняется',
-                ascendant_sign: parsed.ascendant_sign || 'Нужно время рождения',
+                // Жёстко берём знаки из эфемерид, чтобы ИИ не мог их исказить
+                sun_sign: calc.sun,
+                moon_sign: calc.moon,
+                ascendant_sign: calc.ascendant,
                 short_summary: parsed.short_summary || chart.short_summary,
                 sections: parsed.sections,
                 created_at: new Date().toISOString(),
@@ -268,10 +291,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const isRealUser =
-      Boolean(userId) && userId !== '00000000-0000-0000-0000-000000000001';
-
-    if (isSelf && isRealUser) {
+    if (isRealUser) {
       try {
         const supabase = getSupabaseAdminClient();
         const { data: mem } = await supabase
@@ -285,13 +305,26 @@ export async function POST(req: NextRequest) {
             ? mem.astro_summary
             : {};
 
+        const prevCache =
+          prevAstro._natal_cache && typeof prevAstro._natal_cache === 'object'
+            ? prevAstro._natal_cache
+            : {};
+
         const updatedAstroSummary = {
           ...prevAstro,
-          sun: chart.sun_sign,
-          moon: chart.moon_sign,
-          ascendant: chart.ascendant_sign,
-          summary_text: chart.short_summary,
-          _natal_chart: chart,
+          ...(isSelf
+            ? {
+                sun: chart.sun_sign,
+                moon: chart.moon_sign,
+                ascendant: chart.ascendant_sign,
+                summary_text: chart.short_summary,
+                _natal_chart: chart,
+              }
+            : {}),
+          _natal_cache: {
+            ...prevCache,
+            [cacheKey]: chart,
+          },
         };
 
         await supabase.from('user_memory').upsert({
