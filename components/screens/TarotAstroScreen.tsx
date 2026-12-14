@@ -7,6 +7,7 @@ import { UserMemory, UserProfile } from '@/types/lunea';
 import TarotCardVisual from '@/components/TarotCardVisual';
 import PersonDataFields from '@/components/PersonDataFields';
 import NatalChartWheel from '@/components/NatalChartWheel';
+import DestinyMatrixSection from '@/components/DestinyMatrixSection';
 
 interface TarotAstroScreenProps {
   user: UserProfile;
@@ -179,7 +180,7 @@ export default function TarotAstroScreen({
   onOpenPaywall,
   onDiscussInChat,
 }: TarotAstroScreenProps) {
-  const [section, setSection] = useState<'tarot' | 'astro'>('tarot');
+  const [section, setSection] = useState<'tarot' | 'astro' | 'matrix'>('tarot');
 
   const decrementLocalCredit = () => {
     if (!onUserUpdate || user.is_admin) return;
@@ -442,7 +443,7 @@ export default function TarotAstroScreen({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#141833] border border-[#E6C27A]/15">
+      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#141833] border border-[#E6C27A]/15">
         <button
           type="button"
           onClick={() => setSection('tarot')}
@@ -450,7 +451,7 @@ export default function TarotAstroScreen({
             section === 'tarot' ? 'lunea-gold-btn' : 'text-[#9DA3C2]'
           }`}
         >
-          🔮 Расклады Таро
+          🔮 Таро
         </button>
         <button
           type="button"
@@ -459,7 +460,14 @@ export default function TarotAstroScreen({
             section === 'astro' ? 'lunea-gold-btn' : 'text-[#9DA3C2]'
           }`}
         >
-          ✨ Натальная карта
+          ✨ Наталка
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection('matrix')}
+          className={py-2.5 rounded-xl text-xs font-medium transition-all ${section === 'matrix' ? 'lunea-gold-btn' : 'text-[#9DA3C2]'}}
+        >
+          💎 Матрица
         </button>
       </div>
 

@@ -247,6 +247,7 @@ export async function POST(req: NextRequest) {
         : sunSign
           ? `Знак Солнца пользователя: ${sunSign}.`
           : '',
+      existingAstro?._matrix_summary ? `Матрица судьбы пользователя (точные расчётные числа): ${existingAstro._matrix_summary}.` : '',
       relationshipsContext
         ? `Контекст отношений и близких: ${relationshipsContext}.`
         : '',
