@@ -111,11 +111,35 @@ export default function CompanionScreen({
     };
   }, [user.id]);
 
+  const prevLenRef = useRef<number>(messages.length);
+
   useEffect(() => {
-    if (listRef.current) {
-      listRef.current.scrollTop = listRef.current.scrollHeight;
+    const container = listRef.current;
+    if (!container) return;
+
+    const lastMsg = messages[messages.length - 1];
+    const addedOneAssistant =
+      !sending &&
+      historyLoaded &&
+      messages.length === prevLenRef.current + 1 &&
+      lastMsg?.role === 'assistant';
+
+    prevLenRef.current = messages.length;
+
+    if (addedOneAssistant) {
+      const lastEl = container.lastElementChild as HTMLElement | null;
+      if (lastEl) {
+        const containerRect = container.getBoundingClientRect();
+        const elRect = lastEl.getBoundingClientRect();
+        const targetTop =
+          container.scrollTop + (elRect.top - containerRect.top) - 8;
+        container.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+        return;
+      }
     }
-  }, [messages, sending]);
+
+    container.scrollTop = container.scrollHeight;
+  }, [messages, sending, historyLoaded]);
 
   const handleSelectPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
