@@ -169,7 +169,7 @@ export default function LuneaHomePage() {
               className="h-8 px-3 rounded-full inline-flex items-center justify-center bg-[#E6C27A]/10 border border-[#E6C27A]/30 text-[#E6C27A] text-[11px] font-medium leading-none whitespace-nowrap"
               title="Остаток глубоких разборов"
             >
-              {['week', 'month', 'year'].includes(user.plan_code)
+              {(['week', 'month', 'year'].includes(user.plan_code) && Boolean(user.subscription_expires_at) && new Date(user.subscription_expires_at!).getTime() > Date.now())
                 ? '∞'
                 : `${totalDeepReadings} разб.`}
             </button>
