@@ -28,7 +28,7 @@ async function compressImageFile(file: File): Promise<AttachedPhoto> {
       const img = new Image();
       img.onerror = () => reject(new Error('Не удалось загрузить изображение'));
       img.onload = () => {
-        const maxSide = 1024;
+        const maxSide = 800;
         let { width, height } = img;
         if (width > maxSide || height > maxSide) {
           if (width >= height) {
@@ -44,7 +44,7 @@ async function compressImageFile(file: File): Promise<AttachedPhoto> {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx?.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
         const base64 = dataUrl.split(',')[1] || '';
         resolve({
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -171,7 +171,13 @@ export default function CompanionScreen({
           })),
         }),
       });
-      const data = await res.json();
+      let data: any = null;
+      try {
+        data = await res.json();
+      } catch {
+        data = null;
+      }
+
       if (res.status === 402 || data?.limitReached) {
         onOpenPaywall?.();
         setMessages((prev) => [
@@ -181,12 +187,13 @@ export default function CompanionScreen({
             role: 'assistant',
             content:
               data?.error ||
-              'Бесплатные 5 сообщений в «Подружке 24/7» закончились. Оформи любую подписку для безлимитного общения ✨',
+              'Для отправки фото нужен 1 разбор. Пополни баланс или оформи подписку ✨',
           },
         ]);
         return;
       }
-      if (res.ok && data.reply) {
+
+      if (res.ok && data?.reply) {
         setMessages((prev) => [
           ...prev,
           { id: `a-${Date.now()}`, role: 'assistant', content: data.reply },
@@ -197,7 +204,28 @@ export default function CompanionScreen({
         if (data.user) {
           onUserUpdate?.(data.user);
         }
+      } else {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}`,
+            role: 'assistant',
+            content:
+              data?.error ||
+              'Связь на секунду прервалась — напиши ещё раз, я здесь 🌙',
+          },
+        ]);
       }
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          content:
+            'Не удалось дождаться ответа от сервера. Попробуй отправить сообщение ещё раз 🌙',
+        },
+      ]);
     } finally {
       setSending(false);
     }

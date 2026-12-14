@@ -1,3 +1,5 @@
+export const maxDuration = 60;
+
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase';
 import {
@@ -238,7 +240,7 @@ export async function POST(req: NextRequest) {
       'Ты — LUNÉA, тёплый, бережный и глубокий AI-компаньон в Telegram Mini App (психология отношений, бытовые и бьюти-вопросы, мягкая астрология и Таро).',
       'Отвечай на русском языке на «ты», без канцелярита, 2–4 абзаца, поддерживающе, честно и практично. Не повторяй приветствие, если диалог уже идёт.',
       hasImages
-        ? `Пользователь прикрепил ${rawImages.length} фото. Внимательно рассмотри изображения (это может быть косметика, состав, образ, переписка или любой другой предмет) и дай конкретный, полезный ответ по ним.`
+        ? `Пользователь прикрепил ${rawImages.length} фото. Внимательно рассмотри изображения. Если пользователь не задал конкретный вопрос — обязательно сначала конкретно перечисли, что именно ты видишь на фото (предметы, детали, цвета, надписи), дай живой комментарий и спроси, что именно хочется узнать или разобрать. Никогда не отвечай общими шаблонными фразами.`
         : '',
       astroText
         ? `Астро-сводка пользователя: ${astroText}.`
@@ -273,8 +275,18 @@ export async function POST(req: NextRequest) {
     ].join('\n\n');
 
     const reply = hasImages
-      ? await generateMultimodalReply(prompt, rawImages, fallbackReply)
+      ? await generateMultimodalReply(prompt, rawImages, '')
       : await generateLuneaGeminiText(prompt, fallbackReply);
+
+    if (hasImages && !reply) {
+      return NextResponse.json(
+        {
+          error:
+            'Не удалось рассмотреть фото с первого раза (сервер ИИ перегружен). Разбор не списался — попробуй отправить ещё раз через пару секунд.',
+        },
+        { status: 503 }
+      );
+    }
 
     const historyUserText = hasImages
       ? `${cleanMessage ? `${cleanMessage}\n` : ''}[📷 Прикреплено фото: ${rawImages.length}]`
