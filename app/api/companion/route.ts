@@ -1,11 +1,68 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase';
-import { generateLuneaGeminiText } from '@/lib/gemini';
+import {
+  fetchGeminiWithFallback,
+  generateLuneaGeminiText,
+} from '@/lib/gemini';
 
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+}
+
+interface IncomingImage {
+  mimeType: string;
+  data: string;
+}
+
+async function generateMultimodalReply(
+  prompt: string,
+  images: IncomingImage[],
+  fallbackReply: string
+): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return fallbackReply;
+
+  try {
+    const parts: Array<Record<string, unknown>> = [{ text: prompt }];
+    for (const img of images.slice(0, 5)) {
+      if (img?.data && img?.mimeType) {
+        parts.push({
+          inlineData: {
+            mimeType: img.mimeType,
+            data: img.data,
+          },
+        });
+      }
+    }
+
+    const res = await fetchGeminiWithFallback(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            temperature: 0.75,
+            maxOutputTokens: 1200,
+          },
+        }),
+      }
+    );
+
+    if (!res.ok) return fallbackReply;
+    const data = await res.json();
+    const text =
+      data?.candidates?.[0]?.content?.parts
+        ?.map((p: { text?: string }) => p?.text || '')
+        .join('')
+        .trim() || '';
+    return text || fallbackReply;
+  } catch {
+    return fallbackReply;
+  }
 }
 
 export async function GET(req: NextRequest) {
@@ -43,49 +100,66 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    const { userId, message, moodTag, memory } = body || {};
+    const rawImages: IncomingImage[] = Array.isArray(body?.images)
+      ? body.images.slice(0, 5).filter((i: IncomingImage) => i?.data && i?.mimeType)
+      : [];
+    const hasImages = rawImages.length > 0;
 
-    if (body?.userId && body.userId !== '00000000-0000-0000-0000-000000000001') {
-      try {
-        const supabaseCheck = getSupabaseAdminClient();
-        const { data: u } = await supabaseCheck
-          .from('users')
-          .select('is_admin, plan_code, subscription_expires_at, companion_messages_used')
-          .eq('id', body.userId)
-          .maybeSingle();
+    const cleanMessage = String(message || '').trim();
+    if (!cleanMessage && !hasImages) {
+      return NextResponse.json(
+        { error: 'Введи сообщение или прикрепи фото для LUNÉA' },
+        { status: 400 }
+      );
+    }
 
-        if (u && !u.is_admin) {
-          const hasActiveSub =
-            ['week', 'month', 'year'].includes(String(u.plan_code || '')) &&
-            Boolean(u.subscription_expires_at) &&
-            new Date(u.subscription_expires_at).getTime() > Date.now();
+    const isRealUser =
+      Boolean(userId) && userId !== '00000000-0000-0000-0000-000000000001';
 
-          if (!hasActiveSub && Number(u.companion_messages_used || 0) >= 5) {
+    let shouldDeductReading = false;
+    let deductFromFree = false;
+    let currentFreeLeft = 0;
+    let currentPaidLeft = 0;
+
+    // Обычная текстовая переписка — бесплатно.
+    // Прикрепление 1–5 фото/файлов стоит 1 разбор (кроме безлимитных подписок и админа).
+    if (hasImages && isRealUser) {
+      const supabaseCheck = getSupabaseAdminClient();
+      const { data: u } = await supabaseCheck
+        .from('users')
+        .select(
+          'is_admin, plan_code, subscription_expires_at, free_deep_readings_left, paid_deep_readings_left'
+        )
+        .eq('id', userId)
+        .maybeSingle();
+
+      if (u && !u.is_admin) {
+        const hasActiveSub =
+          ['week', 'month', 'year'].includes(String(u.plan_code || '')) &&
+          Boolean(u.subscription_expires_at) &&
+          new Date(u.subscription_expires_at).getTime() > Date.now();
+
+        if (!hasActiveSub) {
+          currentFreeLeft = Number(u.free_deep_readings_left || 0);
+          currentPaidLeft = Number(u.paid_deep_readings_left || 0);
+
+          if (currentFreeLeft + currentPaidLeft <= 0) {
             return NextResponse.json(
               {
                 error:
-                  'Бесплатные 5 сообщений в «Подружке 24/7» закончились. Оформи любую подписку для безлимитного общения ✨',
+                  'Отправка фото в чат стоит 1 разбор, а у тебя они закончились. Пополни баланс или оформи подписку ✨',
                 limitReached: true,
               },
               { status: 402 }
             );
           }
+
+          shouldDeductReading = true;
+          deductFromFree = currentFreeLeft > 0;
         }
-      } catch {
-        // Не блокируем чат при временной ошибке БД
       }
     }
-    const { userId, message, moodTag, memory } = body || {};
-
-    if (!message || !String(message).trim()) {
-      return NextResponse.json(
-        { error: 'Введи сообщение для LUNÉA' },
-        { status: 400 }
-      );
-    }
-
-    const cleanMessage = String(message).trim();
-    const isRealUser =
-      Boolean(userId) && userId !== '00000000-0000-0000-0000-000000000001';
 
     let dbMemory: Record<string, any> | null = null;
     if (isRealUser) {
@@ -98,7 +172,7 @@ export async function POST(req: NextRequest) {
           .maybeSingle();
         if (data) dbMemory = data;
       } catch {
-        // Если БД временно недоступна, используем память из запроса
+        // fallback на память из запроса
       }
     }
 
@@ -157,9 +231,15 @@ export async function POST(req: NextRequest) {
     const factsContext =
       factsList.length > 0 ? factsList.slice(-8).join('; ') : 'пока не указаны';
 
+    const effectiveUserText =
+      cleanMessage || 'Посмотри, пожалуйста, прикреплённые фото и дай разбор.';
+
     const prompt = [
-      'Ты — LUNÉA, тёплый, бережный и глубокий AI-компаньон в Telegram Mini App (психология отношений, мягкая астрология и Таро как инструмент саморефлексии).',
-      'Отвечай на русском языке на «ты», без канцелярита, 2–4 абзаца, поддерживающе, но честно и практично. Не повторяй приветствие, если диалог уже идёт.',
+      'Ты — LUNÉA, тёплый, бережный и глубокий AI-компаньон в Telegram Mini App (психология отношений, бытовые и бьюти-вопросы, мягкая астрология и Таро).',
+      'Отвечай на русском языке на «ты», без канцелярита, 2–4 абзаца, поддерживающе, честно и практично. Не повторяй приветствие, если диалог уже идёт.',
+      hasImages
+        ? `Пользователь прикрепил ${rawImages.length} фото. Внимательно рассмотри изображения (это может быть косметика, состав, образ, переписка или любой другой предмет) и дай конкретный, полезный ответ по ним.`
+        : '',
       astroText
         ? `Астро-сводка пользователя: ${astroText}.`
         : sunSign
@@ -176,7 +256,7 @@ export async function POST(req: NextRequest) {
       recentDialogLines.length > 0
         ? `Последние сообщения текущего диалога:\n${recentDialogLines.join('\n')}`
         : '',
-      `Новое сообщение пользователя: "${cleanMessage}"`,
+      `Новое сообщение пользователя: "${effectiveUserText}"`,
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -186,19 +266,24 @@ export async function POST(req: NextRequest) {
         moodTag
           ? ` — чувствуется, что сейчас в тебе много состояния «${moodTag}»`
           : ''
-      }. Когда внутри накапливается напряжение, первый шаг — не требовать от себя мгновенных решений, а назвать то, что происходит прямо сейчас.`,
+      }.`,
       lastCard
-        ? `Не зря в твоём поле недавно звучала энергия карты «${lastCard}»: она напоминает, что ясность приходит через честный контакт со своими границами, а не через попытку угадать чужие мысли.`
-        : 'Попробуй отделить факты от тревожных догадок: что именно уже сказано или сделано, а что пока существует только в твоих ожиданиях?',
-      'Если хочешь, расскажи чуть подробнее, какая фраза или ситуация задела сильнее всего — разберём её спокойно и по шагам.',
+        ? `В твоём поле недавно звучала энергия карты «${lastCard}»: она напоминает, что ясность приходит через спокойный взгляд на факты.`
+        : 'Попробуй чуть подробнее описать, что именно для тебя сейчас важнее всего — разберёмся вместе шаг за шагом.',
     ].join('\n\n');
 
-    const reply = await generateLuneaGeminiText(prompt, fallbackReply);
+    const reply = hasImages
+      ? await generateMultimodalReply(prompt, rawImages, fallbackReply)
+      : await generateLuneaGeminiText(prompt, fallbackReply);
+
+    const historyUserText = hasImages
+      ? `${cleanMessage ? `${cleanMessage}\n` : ''}[📷 Прикреплено фото: ${rawImages.length}]`
+      : cleanMessage;
 
     const nowTs = Date.now();
     const updatedChatHistory: ChatMessage[] = [
       ...prevChatHistory,
-      { id: `u-${nowTs}`, role: 'user', content: cleanMessage },
+      { id: `u-${nowTs}`, role: 'user', content: historyUserText },
       { id: `a-${nowTs + 1}`, role: 'assistant', content: reply },
     ].slice(-40);
 
@@ -207,7 +292,9 @@ export async function POST(req: NextRequest) {
       _chat_history: updatedChatHistory,
     };
 
-    const updatedFacts = [...factsList, cleanMessage.slice(0, 140)].slice(-12);
+    const updatedFacts = cleanMessage
+      ? [...factsList, cleanMessage.slice(0, 140)].slice(-12)
+      : factsList;
     const moodHistory = Array.isArray(safeMemory?.mood_history)
       ? safeMemory.mood_history
       : [];
@@ -225,6 +312,8 @@ export async function POST(req: NextRequest) {
       mood_history: updatedMoodHistory,
       updated_at: new Date().toISOString(),
     };
+
+    let updatedUser = null;
 
     if (isRealUser) {
       try {
@@ -252,18 +341,29 @@ export async function POST(req: NextRequest) {
           .eq('id', userId)
           .maybeSingle();
 
-        if (userRow) {
-          await supabase
-            .from('users')
-            .update({
-              companion_messages_used:
-                (userRow.companion_messages_used || 0) + 1,
-              last_active_at: new Date().toISOString(),
-            })
-            .eq('id', userId);
+        const userPatch: Record<string, unknown> = {
+          companion_messages_used: (userRow?.companion_messages_used || 0) + 1,
+          last_active_at: new Date().toISOString(),
+        };
+
+        if (shouldDeductReading) {
+          if (deductFromFree) {
+            userPatch.free_deep_readings_left = Math.max(0, currentFreeLeft - 1);
+          } else {
+            userPatch.paid_deep_readings_left = Math.max(0, currentPaidLeft - 1);
+          }
         }
+
+        const { data: savedUser } = await supabase
+          .from('users')
+          .update(userPatch)
+          .eq('id', userId)
+          .select('*')
+          .single();
+
+        if (savedUser) updatedUser = savedUser;
       } catch {
-        // Не ломаем ответ пользователю, если запись в БД временно недоступна
+        // Не ломаем ответ при временной ошибке БД
       }
     }
 
@@ -271,6 +371,7 @@ export async function POST(req: NextRequest) {
       reply,
       updatedFacts,
       memory: savedMemory,
+      user: updatedUser,
     });
   } catch (error: unknown) {
     return NextResponse.json(

@@ -7,9 +7,56 @@ interface CompanionScreenProps {
   user: UserProfile;
   memory: UserMemory | null;
   onMemoryUpdate: (m: UserMemory) => void;
+  onUserUpdate?: (u: UserProfile) => void;
   initialPrompt?: string | null;
   onInitialPromptConsumed?: () => void;
   onOpenPaywall?: () => void;
+}
+
+interface AttachedPhoto {
+  id: string;
+  preview: string;
+  mimeType: string;
+  data: string;
+}
+
+async function compressImageFile(file: File): Promise<AttachedPhoto> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Не удалось прочитать файл'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Не удалось загрузить изображение'));
+      img.onload = () => {
+        const maxSide = 1024;
+        let { width, height } = img;
+        if (width > maxSide || height > maxSide) {
+          if (width >= height) {
+            height = Math.round((height * maxSide) / width);
+            width = maxSide;
+          } else {
+            width = Math.round((width * maxSide) / height);
+            height = maxSide;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx?.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+        const base64 = dataUrl.split(',')[1] || '';
+        resolve({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          preview: dataUrl,
+          mimeType: 'image/jpeg',
+          data: base64,
+        });
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 interface ChatMsg {
@@ -22,6 +69,7 @@ export default function CompanionScreen({
   user,
   memory,
   onMemoryUpdate,
+  onUserUpdate,
   onOpenPaywall,
   initialPrompt,
   onInitialPromptConsumed,
@@ -37,6 +85,8 @@ export default function CompanionScreen({
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [attachedPhotos, setAttachedPhotos] = useState<AttachedPhoto[]>([]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const consumedRef = useRef<string | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
@@ -67,17 +117,43 @@ export default function CompanionScreen({
     }
   }, [messages, sending]);
 
+  const handleSelectPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length) return;
+    const slotsLeft = Math.max(0, 5 - attachedPhotos.length);
+    const toProcess = files.slice(0, slotsLeft);
+    const compressed: AttachedPhoto[] = [];
+    for (const f of toProcess) {
+      try {
+        compressed.push(await compressImageFile(f));
+      } catch {
+        // пропускаем повреждённый файл
+      }
+    }
+    if (compressed.length) {
+      setAttachedPhotos((prev) => [...prev, ...compressed].slice(0, 5));
+    }
+  };
+
   const sendMessage = async (textToSend: string) => {
     const clean = textToSend.trim();
-    if (!clean || sending) return;
+    const photosToSend = attachedPhotos;
+    if ((!clean && photosToSend.length === 0) || sending) return;
+
+    const displayContent =
+      photosToSend.length > 0
+        ? `${clean ? `${clean}\n` : ''}[📷 Фото: ${photosToSend.length} шт.]`
+        : clean;
 
     const userMsg: ChatMsg = {
       id: `u-${Date.now()}`,
       role: 'user',
-      content: clean,
+      content: displayContent,
     };
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
+    setAttachedPhotos([]);
     setSending(true);
 
     try {
@@ -89,6 +165,10 @@ export default function CompanionScreen({
           user,
           memory,
           message: clean,
+          images: photosToSend.map((p) => ({
+            mimeType: p.mimeType,
+            data: p.data,
+          })),
         }),
       });
       const data = await res.json();
@@ -113,6 +193,9 @@ export default function CompanionScreen({
         ]);
         if (data.memory) {
           onMemoryUpdate(data.memory);
+        }
+        if (data.user) {
+          onUserUpdate?.(data.user);
         }
       }
     } finally {
