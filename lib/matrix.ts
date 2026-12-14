@@ -227,3 +227,87 @@ export function buildMatrixSummaryText(m: CalculatedMatrix): string {
     `Энергии лет: ${m.yearlyEnergies.map((y) => `${y.age} лет — ${y.energy}`).join(', ')}`,
   ].join('; ');
 }
+export function calculateCompatibilityMatrix(
+  birthDate1: string,
+  birthDate2: string
+): CalculatedMatrix {
+  const m1 = calculateDestinyMatrix(birthDate1);
+  const m2 = calculateDestinyMatrix(birthDate2);
+  const sum = (x: number, y: number) => reduce22(x + y);
+
+  const a = sum(m1.a, m2.a);
+  const b = sum(m1.b, m2.b);
+  const c = sum(m1.c, m2.c);
+  const d = sum(m1.d, m2.d);
+  const e = sum(m1.e, m2.e);
+
+  const f = sum(m1.f, m2.f);
+  const g = sum(m1.g, m2.g);
+  const h = sum(m1.h, m2.h);
+  const i = sum(m1.i, m2.i);
+
+  const a1 = sum(m1.a1, m2.a1);
+  const a2 = sum(m1.a2, m2.a2);
+  const b1 = sum(m1.b1, m2.b1);
+  const b2 = sum(m1.b2, m2.b2);
+  const c1 = sum(m1.c1, m2.c1);
+  const c2 = sum(m1.c2, m2.c2);
+  const d1 = sum(m1.d1, m2.d1);
+  const d2 = sum(m1.d2, m2.d2);
+
+  const love = sum(m1.love, m2.love);
+  const balance = sum(m1.balance, m2.balance);
+  const money = sum(m1.money, m2.money);
+
+  const sky = sum(m1.purposes.sky, m2.purposes.sky);
+  const earth = sum(m1.purposes.earth, m2.purposes.earth);
+  const personal = sum(m1.purposes.personal, m2.purposes.personal);
+  const maleLine = sum(m1.purposes.maleLine, m2.purposes.maleLine);
+  const femaleLine = sum(m1.purposes.femaleLine, m2.purposes.femaleLine);
+  const social = sum(m1.purposes.social, m2.purposes.social);
+  const spiritual = sum(m1.purposes.spiritual, m2.purposes.spiritual);
+  const planetary = sum(m1.purposes.planetary, m2.purposes.planetary);
+
+  return {
+    birthDate: `${birthDate1} + ${birthDate2}`,
+    age: 0,
+    a, b, c, d, e,
+    f, g, h, i,
+    a1, a2, b1, b2, c1, c2, d1, d2,
+    love,
+    balance,
+    money,
+    karmicTail: [d2, d1, d],
+    purposes: {
+      sky,
+      earth,
+      personal,
+      maleLine,
+      femaleLine,
+      social,
+      spiritual,
+      planetary,
+    },
+    chakras: [],
+    chakraTotal: { physics: 0, energy: 0, emotions: 0 },
+    yearlyEnergies: [],
+  };
+}
+
+export function buildCompatibilityMatrixSummaryText(
+  m: CalculatedMatrix,
+  name1: string,
+  name2: string
+): string {
+  return [
+    `Пара: ${name1} и ${name2} (${m.birthDate})`,
+    `Для чего встретились (визитка): ${m.a} (${ARCANA_NAMES[m.a]})`,
+    `Духовная связь (верх): ${m.b} (${ARCANA_NAMES[m.b]})`,
+    `Зона комфорта пары (центр): ${m.e} (${ARCANA_NAMES[m.e]})`,
+    `Материальная карма / финансы (право): ${m.c} (${ARCANA_NAMES[m.c]})`,
+    `Кармический хвост пары (низ): ${m.karmicTail.join('-')}`,
+    `Отношения: ${m.love}, Баланс: ${m.balance}, Деньги пары: ${m.money}`,
+    `Родовые задачи пары: М(${m.f}/${m.h} -> ${m.purposes.maleLine}), Ж(${m.g}/${m.i} -> ${m.purposes.femaleLine})`,
+    `Предназначение пары: личное ${m.purposes.personal} (Небо ${m.purposes.sky}/Земля ${m.purposes.earth}), социальное ${m.purposes.social}, духовное ${m.purposes.spiritual}`,
+  ].join('; ');
+}

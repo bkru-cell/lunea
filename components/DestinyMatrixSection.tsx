@@ -15,7 +15,7 @@ interface DestinyMatrixSectionProps {
 const MATRIX_LOADING_STEPS = [
   'Считаю личный и родовой квадраты...',
   'Определяю кармический хвост и канал денег...',
-  'Собираю карту здоровья по 7 чакрам...',
+  'Собираю ключевые энергии и предназначения...',
   'Расшифровываю все 6 глав матрицы...',
 ];
 
@@ -25,17 +25,20 @@ export default function DestinyMatrixSection({
   onOpenPaywall,
   onDiscussInChat,
 }: DestinyMatrixSectionProps) {
-  const [mode, setMode] = useState<'self' | 'other'>('self');
+  const [mode, setMode] = useState<'self' | 'other' | 'pair'>('self');
   const [selfName, setSelfName] = useState(user.display_name || user.first_name || '');
   const [selfDate, setSelfDate] = useState(user.birth_date || '');
   const [otherName, setOtherName] = useState('');
   const [otherDate, setOtherDate] = useState('');
+  const [partnerName, setPartnerName] = useState('');
+  const [partnerDate, setPartnerDate] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState(0);
   const [error, setError] = useState('');
   const [selfResult, setSelfResult] = useState<DestinyMatrixResult | null>(null);
   const [otherResult, setOtherResult] = useState<DestinyMatrixResult | null>(null);
+  const [pairResult, setPairResult] = useState<DestinyMatrixResult | null>(null);
   const [openChapters, setOpenChapters] = useState<Record<string, boolean>>({});
   const [openItems, setOpenItems] = useState<Record<string, boolean>>({});
 
@@ -59,23 +62,32 @@ export default function DestinyMatrixSection({
     return () => clearInterval(t);
   }, [loading]);
 
-  const activeResult = mode === 'self' ? selfResult : otherResult;
+  const activeResult =
+    mode === 'self' ? selfResult : mode === 'other' ? otherResult : pairResult;
 
   const handleCalculate = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    const isSelf = mode === 'self';
-    const targetName = isSelf
-      ? selfName.trim() || user.display_name || user.first_name || 'Ты'
-      : otherName.trim();
-    const targetDate = isSelf ? selfDate : otherDate;
 
-    if (!isSelf && !targetName) {
+    const isPair = mode === 'pair';
+    const isSelf = mode === 'self';
+
+    const targetName =
+      mode === 'other'
+        ? otherName.trim()
+        : selfName.trim() || user.display_name || user.first_name || 'Ты';
+    const targetDate = mode === 'other' ? otherDate : selfDate;
+
+    if (mode === 'other' && !targetName) {
       setError('Укажи имя человека');
       return;
     }
     if (!targetDate) {
       setError('Укажи дату рождения');
+      return;
+    }
+    if (isPair && !partnerDate) {
+      setError('Укажи дату рождения партнёра');
       return;
     }
 
@@ -89,9 +101,12 @@ export default function DestinyMatrixSection({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           userId: user.id,
+          mode,
           isSelf,
           name: targetName,
           birthDate: targetDate,
+          partnerName: isPair ? partnerName.trim() || 'Партнёр' : undefined,
+          partnerBirthDate: isPair ? partnerDate : undefined,
         }),
       });
       const data = await res.json();
@@ -108,8 +123,9 @@ export default function DestinyMatrixSection({
       }
 
       if (data?.result) {
-        if (isSelf) setSelfResult(data.result);
-        else setOtherResult(data.result);
+        if (mode === 'self') setSelfResult(data.result);
+        else if (mode === 'other') setOtherResult(data.result);
+        else setPairResult(data.result);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Ошибка расчёта');
@@ -121,74 +137,101 @@ export default function DestinyMatrixSection({
   return (
     <div className="space-y-4">
       <form onSubmit={handleCalculate} className="lunea-card rounded-2xl p-4 space-y-3">
-        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#0B0D1E] border border-white/10">
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => {
-              setMode('self');
-              setError('');
-            }}
-            className={`py-2 rounded-lg text-xs font-medium transition-all ${
-              mode === 'self'
-                ? 'bg-[#E6C27A]/20 text-[#E6C27A] border border-[#E6C27A]/40'
-                : 'text-[#9DA3C2]'
-            }`}
-          >
-            Моя матрица
-          </button>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => {
-              setMode('other');
-              setError('');
-            }}
-            className={`py-2 rounded-lg text-xs font-medium transition-all ${
-              mode === 'other'
-                ? 'bg-[#E6C27A]/20 text-[#E6C27A] border border-[#E6C27A]/40'
-                : 'text-[#9DA3C2]'
-            }`}
-          >
-            Другой человек
-          </button>
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#0B0D1E] border border-white/10">
+          {[
+            { id: 'self' as const, label: 'Моя' },
+            { id: 'other' as const, label: 'Другой' },
+            { id: 'pair' as const, label: 'Совместимость' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              disabled={loading}
+              onClick={() => {
+                setMode(tab.id);
+                setError('');
+              }}
+              className={`py-2 rounded-lg text-[11px] font-medium transition-all ${
+                mode === tab.id
+                  ? 'bg-[#E6C27A]/20 text-[#E6C27A] border border-[#E6C27A]/40'
+                  : 'text-[#9DA3C2]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
           <div>
             <label className="block text-xs text-[#9DA3C2] mb-1.5 pl-3">
-              {mode === 'self' ? 'Твоё имя' : 'Имя'} <span className="text-[#E6C27A]">*</span>
+              {mode === 'other' ? 'Имя' : mode === 'pair' ? 'Твоё имя' : 'Твоё имя'}{' '}
+              <span className="text-[#E6C27A]">*</span>
             </label>
             <input
               type="text"
               required
               disabled={loading}
-              value={mode === 'self' ? selfName : otherName}
+              value={mode === 'other' ? otherName : selfName}
               onChange={(e) =>
-                mode === 'self' ? setSelfName(e.target.value) : setOtherName(e.target.value)
+                mode === 'other' ? setOtherName(e.target.value) : setSelfName(e.target.value)
               }
-              placeholder={mode === 'self' ? 'Например, Аня' : 'Имя человека'}
+              placeholder={mode === 'other' ? 'Имя человека' : 'Например, Аня'}
               className="w-full h-[44px] rounded-full bg-[#0B0D1E] border border-[#E6C27A]/25 px-4 text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
             />
           </div>
           <div>
             <label className="block text-xs text-[#9DA3C2] mb-1.5 pl-3">
-              Дата рождения <span className="text-[#E6C27A]">*</span>
+              {mode === 'pair' ? 'Твоя дата' : 'Дата рождения'}{' '}
+              <span className="text-[#E6C27A]">*</span>
             </label>
             <div className="flex items-center h-[44px] rounded-full bg-[#0B0D1E] border border-[#E6C27A]/25 focus-within:border-[#E6C27A] px-3">
               <input
                 type="date"
                 required
                 disabled={loading}
-                value={mode === 'self' ? selfDate : otherDate}
+                value={mode === 'other' ? otherDate : selfDate}
                 onChange={(e) =>
-                  mode === 'self' ? setSelfDate(e.target.value) : setOtherDate(e.target.value)
+                  mode === 'other' ? setOtherDate(e.target.value) : setSelfDate(e.target.value)
                 }
                 className="lunea-ios-picker w-full bg-transparent text-xs text-[#F7F5F0] text-center focus:outline-none"
               />
             </div>
           </div>
         </div>
+
+        {mode === 'pair' && (
+          <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-white/10">
+            <div>
+              <label className="block text-xs text-[#9DA3C2] mb-1.5 pl-3">
+                Имя партнёра
+              </label>
+              <input
+                type="text"
+                disabled={loading}
+                value={partnerName}
+                onChange={(e) => setPartnerName(e.target.value)}
+                placeholder="Например, Артём"
+                className="w-full h-[44px] rounded-full bg-[#0B0D1E] border border-[#E6C27A]/25 px-4 text-sm text-[#F7F5F0] focus:outline-none focus:border-[#E6C27A]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-[#9DA3C2] mb-1.5 pl-3">
+                Дата партнёра <span className="text-[#E6C27A]">*</span>
+              </label>
+              <div className="flex items-center h-[44px] rounded-full bg-[#0B0D1E] border border-[#E6C27A]/25 focus-within:border-[#E6C27A] px-3">
+                <input
+                  type="date"
+                  required
+                  disabled={loading}
+                  value={partnerDate}
+                  onChange={(e) => setPartnerDate(e.target.value)}
+                  className="lunea-ios-picker w-full bg-transparent text-xs text-[#F7F5F0] text-center focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         {error && <p className="text-xs text-[#D98A9C]">{error}</p>}
 
@@ -200,10 +243,12 @@ export default function DestinyMatrixSection({
           {loading ? (
             <>
               <span className="w-4 h-4 rounded-full border-2 border-[#0B0D1E]/30 border-t-[#0B0D1E] animate-spin" />
-              <span>Строю Матрицу судьбы...</span>
+              <span>{mode === 'pair' ? 'Строю матрицу пары...' : 'Строю Матрицу судьбы...'}</span>
             </>
           ) : activeResult ? (
-            'Пересчитать Матрицу ✨'
+            mode === 'pair' ? 'Пересчитать совместимость ✨' : 'Пересчитать Матрицу ✨'
+          ) : mode === 'pair' ? (
+            'Рассчитать совместимость пары ✨'
           ) : (
             'Рассчитать Матрицу судьбы ✨'
           )}
@@ -214,7 +259,7 @@ export default function DestinyMatrixSection({
         <section className="lunea-card rounded-2xl p-5 text-center space-y-3 border border-[#E6C27A]/30">
           <div className="relative w-12 h-12 mx-auto flex items-center justify-center">
             <div className="absolute inset-0 rounded-full border-2 border-[#E6C27A]/20 border-t-[#E6C27A] animate-spin" />
-            <span className="text-lg">💎</span>
+            <span className="text-lg">{mode === 'pair' ? '💕' : '💎'}</span>
           </div>
           <p className="text-sm font-medium text-[#F7F5F0] animate-pulse">
             {MATRIX_LOADING_STEPS[loadingStep]}
@@ -227,7 +272,8 @@ export default function DestinyMatrixSection({
         <section className="space-y-3">
           <div className="lunea-card rounded-2xl p-4 space-y-3">
             <h3 className="text-base font-semibold text-[#F7F5F0]">
-              Матрица судьбы: {activeResult.person_name}
+              {activeResult.is_pair ? 'Матрица совместимости: ' : 'Матрица судьбы: '}
+              {activeResult.person_name}
             </h3>
 
             <DestinyMatrixWheel
@@ -240,7 +286,6 @@ export default function DestinyMatrixSection({
             </p>
           </div>
 
-          {/* 6 глав со свёрнутыми подпунктами */}
           <div className="space-y-2.5">
             {activeResult.chapters.map((chapter) => {
               const isChapterOpen = Boolean(openChapters[chapter.id]);
@@ -270,48 +315,49 @@ export default function DestinyMatrixSection({
 
                   {isChapterOpen && (
                     <div className="px-3.5 pb-3.5 space-y-2 border-t border-white/10 pt-3">
-                      {/* Таблица 7 чакр внутри главы Карта здоровья */}
-                      {chapter.id === 'health' && activeResult.matrix?.chakras && (
-                        <div className="rounded-xl bg-[#0B0D1E]/85 border border-white/10 overflow-hidden mb-2">
-                          <div className="grid grid-cols-4 text-[10px] text-[#9DA3C2] px-2.5 py-2 border-b border-white/10 font-medium">
-                            <span>Чакра</span>
-                            <span className="text-center">Физика</span>
-                            <span className="text-center">Энергия</span>
-                            <span className="text-center">Эмоции</span>
-                          </div>
-                          {activeResult.matrix.chakras.map((row) => (
-                            <div
-                              key={row.number}
-                              className="grid grid-cols-4 text-[11px] px-2.5 py-1.5 border-b border-white/5 items-center"
-                            >
-                              <span className="text-[#F7F5F0] truncate flex items-center gap-1.5">
-                                <span
-                                  className="w-2 h-2 rounded-full shrink-0"
-                                  style={{ backgroundColor: row.color }}
-                                />
-                                {row.name}
+                      {!activeResult.is_pair &&
+                        chapter.id === 'health' &&
+                        activeResult.matrix?.chakras?.length > 0 && (
+                          <div className="rounded-xl bg-[#0B0D1E]/85 border border-white/10 overflow-hidden mb-2">
+                            <div className="grid grid-cols-4 text-[10px] text-[#9DA3C2] px-2.5 py-2 border-b border-white/10 font-medium">
+                              <span>Чакра</span>
+                              <span className="text-center">Физика</span>
+                              <span className="text-center">Энергия</span>
+                              <span className="text-center">Эмоции</span>
+                            </div>
+                            {activeResult.matrix.chakras.map((row) => (
+                              <div
+                                key={row.number}
+                                className="grid grid-cols-4 text-[11px] px-2.5 py-1.5 border-b border-white/5 items-center"
+                              >
+                                <span className="text-[#F7F5F0] truncate flex items-center gap-1.5">
+                                  <span
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={{ backgroundColor: row.color }}
+                                  />
+                                  {row.name}
+                                </span>
+                                <span className="text-center text-[#F7F5F0]">{row.physics}</span>
+                                <span className="text-center text-[#F7F5F0]">{row.energy}</span>
+                                <span className="text-center text-[#E6C27A] font-medium">
+                                  {row.emotions}
+                                </span>
+                              </div>
+                            ))}
+                            <div className="grid grid-cols-4 text-[11px] px-2.5 py-2 bg-[#E6C27A]/10 font-semibold">
+                              <span className="text-[#E6C27A]">ИТОГО</span>
+                              <span className="text-center text-[#F7F5F0]">
+                                {activeResult.matrix.chakraTotal.physics}
                               </span>
-                              <span className="text-center text-[#F7F5F0]">{row.physics}</span>
-                              <span className="text-center text-[#F7F5F0]">{row.energy}</span>
-                              <span className="text-center text-[#E6C27A] font-medium">
-                                {row.emotions}
+                              <span className="text-center text-[#F7F5F0]">
+                                {activeResult.matrix.chakraTotal.energy}
+                              </span>
+                              <span className="text-center text-[#E6C27A]">
+                                {activeResult.matrix.chakraTotal.emotions}
                               </span>
                             </div>
-                          ))}
-                          <div className="grid grid-cols-4 text-[11px] px-2.5 py-2 bg-[#E6C27A]/10 font-semibold">
-                            <span className="text-[#E6C27A]">ИТОГО</span>
-                            <span className="text-center text-[#F7F5F0]">
-                              {activeResult.matrix.chakraTotal.physics}
-                            </span>
-                            <span className="text-center text-[#F7F5F0]">
-                              {activeResult.matrix.chakraTotal.energy}
-                            </span>
-                            <span className="text-center text-[#E6C27A]">
-                              {activeResult.matrix.chakraTotal.emotions}
-                            </span>
                           </div>
-                        </div>
-                      )}
+                        )}
 
                       {chapter.items.map((item) => {
                         const key = `${chapter.id}:${item.id}`;
@@ -351,16 +397,20 @@ export default function DestinyMatrixSection({
                                     type="button"
                                     onClick={() => {
                                       const prompt = [
-                                        `Дополни, пожалуйста, подробнее пункт «${item.title}» по матрице судьбы (${activeResult.person_name}, дата ${activeResult.birth_date}).`,
+                                        `Дополни, пожалуйста, подробнее пункт «${item.title}» по ${
+                                          activeResult.is_pair ? 'матрице совместимости' : 'матрице судьбы'
+                                        } (${activeResult.person_name}, ${activeResult.birth_date}).`,
                                         `Цифры в этой зоне: ${item.numbers}.`,
-                                        `Краткий разбор, который я уже прочитала: ${item.content.slice(0, 350)}`,
+                                        `Краткий разбор: ${item.content.slice(0, 350)}`,
                                         'Объясни простым языком, как эти энергии проявляются в реальной жизни и как вывести их в плюс.',
                                       ].join('\n');
                                       onDiscussInChat(prompt);
                                     }}
                                     className="w-full py-2 px-3 rounded-xl bg-[#E6C27A]/12 border border-[#E6C27A]/35 text-[11px] text-[#E6C27A] hover:border-[#E6C27A] transition-colors text-center"
                                   >
-                                    💬 Подружка дополнит по твоей матрице →
+                                    {activeResult.is_pair
+                                      ? '💬 Подружка дополнит по вашей матрице →'
+                                      : '💬 Подружка дополнит по твоей матрице →'}
                                   </button>
                                 )}
                               </div>

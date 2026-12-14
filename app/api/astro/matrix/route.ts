@@ -4,7 +4,9 @@ import { fetchGeminiWithFallback } from '@/lib/gemini';
 import { getSupabaseAdminClient } from '@/lib/supabase';
 import {
   ARCANA_NAMES,
+  buildCompatibilityMatrixSummaryText,
   buildMatrixSummaryText,
+  calculateCompatibilityMatrix,
   calculateDestinyMatrix,
   CalculatedMatrix,
 } from '@/lib/matrix';
@@ -29,6 +31,7 @@ export interface MatrixChapter {
 export interface DestinyMatrixResult {
   person_name: string;
   birth_date: string;
+  is_pair?: boolean;
   short_summary: string;
   matrix: CalculatedMatrix;
   chapters: MatrixChapter[];
@@ -61,14 +64,33 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { userId, isSelf = true, name = 'Ты', birthDate } = body || {};
+    const {
+      userId,
+      mode = 'self', // 'self' | 'other' | 'pair'
+      isSelf = true,
+      name = 'Ты',
+      birthDate,
+      partnerName = 'Партнёр',
+      partnerBirthDate,
+    } = body || {};
+
+    const isPair = mode === 'pair';
+    const effectiveIsSelf = !isPair && (mode === 'self' || isSelf);
 
     if (!birthDate) {
-      return NextResponse.json({ error: 'Укажи дату рождения для расчёта Матрицы судьбы' }, { status: 400 });
+      return NextResponse.json({ error: 'Укажи дату рождения' }, { status: 400 });
+    }
+    if (isPair && !partnerBirthDate) {
+      return NextResponse.json({ error: 'Укажи дату рождения партнёра' }, { status: 400 });
     }
 
     const cleanName = String(name || 'Ты').trim();
-    const cacheKey = `v1|${String(birthDate).trim()}`;
+    const cleanPartnerName = String(partnerName || 'Партнёр').trim();
+    const displayName = isPair ? `${cleanName} + ${cleanPartnerName}` : cleanName;
+
+    const cacheKey = isPair
+      ? `pair|v1|${String(birthDate).trim()}|${String(partnerBirthDate).trim()}`
+      : `v1|${String(birthDate).trim()}`;
     const isRealUser = Boolean(userId) && userId !== '00000000-0000-0000-0000-000000000001';
 
     // 1. Проверка кэша
@@ -84,7 +106,7 @@ export async function POST(req: NextRequest) {
         const cached: DestinyMatrixResult | undefined = mem?.astro_summary?._matrix_cache?.[cacheKey];
         if (cached && Array.isArray(cached.chapters) && cached.chapters.length > 0) {
           return NextResponse.json({
-            result: { ...cached, person_name: cleanName },
+            result: { ...cached, person_name: displayName },
             cached: true,
           });
         }
@@ -107,78 +129,99 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Честный расчёт Матрицы
-    const m = calculateDestinyMatrix(birthDate);
-    const summaryLine = buildMatrixSummaryText(m);
+    const m = isPair
+      ? calculateCompatibilityMatrix(birthDate, partnerBirthDate)
+      : calculateDestinyMatrix(birthDate);
+
+    const summaryLine = isPair
+      ? buildCompatibilityMatrixSummaryText(m, cleanName, cleanPartnerName)
+      : buildMatrixSummaryText(m);
 
     let result: DestinyMatrixResult = {
-      person_name: cleanName,
-      birth_date: birthDate,
-      short_summary: `Матрица судьбы для ${cleanName}: главный талант — ${m.a} (${ARCANA_NAMES[m.a]}), зона комфорта — ${m.e} (${ARCANA_NAMES[m.e]}), кармический хвост — ${m.karmicTail.join('-')}.`,
+      person_name: displayName,
+      birth_date: isPair ? `${birthDate} + ${partnerBirthDate}` : birthDate,
+      is_pair: isPair,
+      short_summary: isPair
+        ? `Матрица совместимости ${displayName}: главная энергия встречи — ${m.a} (${ARCANA_NAMES[m.a]}), зона комфорта пары — ${m.e} (${ARCANA_NAMES[m.e]}), кармический урок — ${m.karmicTail.join('-')}.`
+        : `Матрица судьбы для ${cleanName}: главный талант — ${m.a} (${ARCANA_NAMES[m.a]}), зона комфорта — ${m.e} (${ARCANA_NAMES[m.e]}), кармический хвост — ${m.karmicTail.join('-')}.`,
       matrix: m,
-      chapters: [
-        {
-          id: 'personality',
-          emoji: '✨',
-          title: 'Личность, таланты и ресурс',
-          subtitle: '3 таланта, зона комфорта и точка силы',
-          items: [
-            {
-              id: 'talents',
-              title: 'Личные качества и 3 таланта',
-              numbers: `${m.a} · ${m.b} · ${m.c}`,
-              content: `Главный талант при рождении — ${m.a} (${ARCANA_NAMES[m.a]}), второй талант — ${m.b} (${ARCANA_NAMES[m.b]}), третий — ${m.c} (${ARCANA_NAMES[m.c]}).`,
-            },
-            {
-              id: 'comfort',
-              title: 'Точка душевного комфорта',
-              numbers: `${m.e}`,
-              content: `В центре матрицы стоит ${m.e} энергия (${ARCANA_NAMES[m.e]}) — именно через неё вы быстрее всего восстанавливаете внутренний ресурс.`,
-            },
-          ],
-        },
-      ],
+      chapters: [],
       created_at: new Date().toISOString(),
     };
 
     const geminiKey = process.env.GEMINI_API_KEY?.trim();
     if (geminiKey) {
       try {
-        const promptText = [
-          'Ты LUNÉA — чуткий, глубокий специалист по Матрице судьбы и психологии.',
-          'КРИТИЧЕСКИ ВАЖНО:',
-          '- Все числа Матрицы ниже уже точно рассчитаны. ЗАПРЕЩЕНО менять цифры или придумывать другие Арканы.',
-          '- Пиши живо, тепло, конкретно и понятным языком (на «ты»), без канцелярита и без фраз «как ИИ».',
-          '- В каждом подпункте кратко объясни, за что отвечает эта цифра, как она проявляется в плюсе, в минусе и дай практический совет (2–3 абзаца через \\n\\n).',
-          '',
-          `Имя: ${cleanName}.`,
-          `РАССЧИТАННАЯ МАТРИЦА: ${summaryLine}.`,
-          `Карта здоровья (итог): Физика ${m.chakraTotal.physics}, Энергия ${m.chakraTotal.energy}, Эмоции ${m.chakraTotal.emotions}.`,
-          '',
-          'Верни ТОЛЬКО валидный JSON:',
-          '- short_summary: яркое резюме матрицы на 2–3 предложения.',
-          '- chapters: массив РОВНО из 6 глав с указанными id и подпунктами:',
-          `  1. id: "personality", emoji: "✨", title: "Личность, таланты и ресурс", subtitle: "Характер, зона комфорта, ресурс и программы" -> items:`,
-          `     - id: "talents", title: "Личные качества и 3 таланта", numbers: "${m.a} · ${m.b} · ${m.c}" (разбери главный талант ${m.a}, к 20 годам ${m.b}, к 40 годам ${m.c}: плюсы и минусы)`,
-          `     - id: "comfort", title: "Точка душевного комфорта", numbers: "${m.e}" (что даёт опору и покой)`,
-          `     - id: "resource", title: "Что открывает блага и ресурс", numbers: "${m.a} · ${m.e} · ${m.c}" (главные источники энергии и удачи)`,
-          `     - id: "programs", title: "Ключевые программы матрицы", numbers: "${m.a}-${m.b}-${m.e}" (повторяющиеся сочетания энергий)`,
-          `  2. id: "money", emoji: "💼", title: "Деньги, карьера и самореализация", subtitle: "Денежный канал, дело для души и рост дохода" -> items:`,
-          `     - id: "money_channel", title: "Деньги в Матрице", numbers: "${m.c2}-${m.balance}-${m.money}" (что открывает и что перекрывает финансовый поток)`,
-          `     - id: "soul_work", title: "Кем работать для Души и самореализация", numbers: "${m.money} · ${m.c}" (подходящие сферы и формат работы)`,
-          `     - id: "money_40", title: "Как меняются деньги и доход после 40 лет", numbers: "${m.c} · ${m.purposes.social}"`,
-          `  3. id: "relations", emoji: "💕", title: "Отношения и семья", subtitle: "Любовный канал и детско-родительские сценарии" -> items:`,
-          `     - id: "love_channel", title: "Отношения в Матрице", numbers: "${m.d2}-${m.love}-${m.balance}" (подходящий партнёр, вход в отношения и риски)`,
-          `     - id: "parents_kids", title: "Детско-родительская карма", numbers: "${m.a}-${m.a1}-${m.a2}" (чему учат родители и дети)`,
-          `  4. id: "karma", emoji: "🌀", title: "Карма и род", subtitle: "Кармический хвост, уроки 40 лет и родовые задачи" -> items:`,
-          `     - id: "karmic_tail", title: "Кармический хвост и задачи прошлых воплощений", numbers: "${m.karmicTail.join('-')}"`,
-          `     - id: "spiritual_karma", title: "Духовная карма и задача 40 лет", numbers: "${m.c} · ${m.purposes.spiritual}"`,
-          `     - id: "ancestral", title: "Родовые задачи до 7 колена", numbers: "М: ${m.f}/${m.h} · Ж: ${m.g}/${m.i}"`,
-          `  5. id: "purpose", emoji: "🧭", title: "Предназначение и прогноз по годам", subtitle: "Личное, социальное, духовное и энергии лет" -> items:`,
-          `     - id: "purposes", title: "Предназначение", numbers: "${m.purposes.personal} · ${m.purposes.social} · ${m.purposes.spiritual} · ${m.purposes.planetary}"`,
-          `     - id: "years", title: "Разбор по годам", numbers: "${m.yearlyEnergies.map((y) => `${y.age}л: ${y.energy}`).join(' · ')}"`,
-          `  6. id: "health", emoji: "🌿", title: "Карта здоровья", subtitle: "Энергетика чакр и бережная профилактика" -> items:`,
-          `     - id: "health_risks", title: "Предрасположенность и психосоматика", numbers: "Итог: ${m.chakraTotal.physics}/${m.chakraTotal.energy}/${m.chakraTotal.emotions}" (бережно, без медицинских диагнозов — на какие эмоции и зоны тела обращать внимание)`,
-        ].join('\n');
+        const promptText = isPair
+          ? [
+              'Ты LUNÉA — чуткий, глубокий специалист по Матрице совместимости и психологии отношений.',
+              'КРИТИЧЕСКИ ВАЖНО:',
+              '- Все числа Матрицы совместимости ниже уже точно рассчитаны. ЗАПРЕЩЕНО менять цифры или придумывать другие Арканы.',
+              '- Пиши живо, тепло, конкретно и без канцелярита (на «ты»).',
+              '- В каждом подпункте кратко объясни, что значат эти цифры для пары, как это проявляется в плюсе и минусе и дай практический совет (2–3 абзаца через \\n\\n).',
+              '',
+              `РАССЧИТАННАЯ МАТРИЦА ПАРЫ: ${summaryLine}.`,
+              '',
+              'Верни ТОЛЬКО валидный JSON:',
+              '- short_summary: яркое резюме союза на 2–3 предложения.',
+              '- chapters: массив РОВНО из 6 глав:',
+              `  1. id: "meeting", emoji: "✨", title: "Смысл встречи и задачи пары", subtitle: "Для чего встретились, цели внутри союза и в социуме" -> items:`,
+              `     - id: "why_met", title: "Для чего вы встретились", numbers: "${m.a} · ${m.b}"`,
+              `     - id: "pair_tasks", title: "Задачи и цели внутри пары", numbers: "${m.e} · ${m.purposes.personal}"`,
+              `     - id: "social_purpose", title: "Задача и предназначение пары для социума", numbers: "${m.purposes.social} · ${m.purposes.spiritual}"`,
+              `  2. id: "resources", emoji: "🔋", title: "Ресурсы и наполнение", subtitle: "Точка силы пары, духовная близость и быт" -> items:`,
+              `     - id: "pair_resources", title: "Ресурсы пары и от чего наполняется союз", numbers: "${m.e} · ${m.a} · ${m.c}"`,
+              `     - id: "spiritual_life", title: "Духовная близость, цели, планы и быт пары", numbers: "${m.b} · ${m.purposes.sky} · ${m.purposes.earth}"`,
+              `  3. id: "roles", emoji: "💃", title: "Роли мужчины и женщины", subtitle: "Как ведёт себя каждый и что важно проработать" -> items:`,
+              `     - id: "man_role", title: "Как ведёт себя мужчина и что ему важно проработать", numbers: "${m.f} · ${m.h} · ${m.purposes.maleLine}"`,
+              `     - id: "woman_role", title: "Как ведёт себя женщина и что ей важно проработать", numbers: "${m.g} · ${m.i} · ${m.purposes.femaleLine}"`,
+              `  4. id: "love_money", emoji: "💕", title: "Отношения и деньги в паре", subtitle: "Любовный и финансовый каналы союза" -> items:`,
+              `     - id: "pair_relations", title: "Отношения в паре", numbers: "${m.d2}-${m.love}-${m.balance}"`,
+              `     - id: "pair_money", title: "Деньги в паре", numbers: "${m.c2}-${m.balance}-${m.money}"`,
+              `  5. id: "karma", emoji: "🌀", title: "Карма и сложности союза", subtitle: "Кармические уроки, риски и точка расставания" -> items:`,
+              `     - id: "pair_problems", title: "Задачи, проблемы и сложности в паре", numbers: "${m.d} · ${m.c}"`,
+              `     - id: "pair_karma", title: "Кармические уроки и негативная карма", numbers: "${m.karmicTail.join('-')}"`,
+              `     - id: "breakup_reason", title: "Возможная причина расставания на уровне души", numbers: "${m.d2}-${m.d1}-${m.d}"`,
+              `  6. id: "family", emoji: "👨‍👩‍👧", title: "Семья и дети", subtitle: "Партнёры как родители и уроки от детей" -> items:`,
+              `     - id: "as_parents", title: "Партнёры как родители", numbers: "${m.a}-${m.a1}-${m.a2}"`,
+              `     - id: "kids_lesson", title: "Чему дети придут научить эту пару", numbers: "${m.b}-${m.b1}-${m.b2}"`,
+            ].join('\n')
+          : [
+              'Ты LUNÉA — чуткий, глубокий специалист по Матрице судьбы и психологии.',
+              'КРИТИЧЕСКИ ВАЖНО:',
+              '- Все числа Матрицы ниже уже точно рассчитаны. ЗАПРЕЩЕНО менять цифры или придумывать другие Арканы.',
+              '- Пиши живо, тепло, конкретно и понятным языком (на «ты»), без канцелярита и без фраз «как ИИ».',
+              '- В каждом подпункте кратко объясни, за что отвечает эта цифра, как она проявляется в плюсе, в минусе и дай практический совет (2–3 абзаца через \\n\\n).',
+              '',
+              `Имя: ${cleanName}.`,
+              `РАССЧИТАННАЯ МАТРИЦА: ${summaryLine}.`,
+              `Карта здоровья (итог): Физика ${m.chakraTotal.physics}, Энергия ${m.chakraTotal.energy}, Эмоции ${m.chakraTotal.emotions}.`,
+              '',
+              'Верни ТОЛЬКО валидный JSON:',
+              '- short_summary: яркое резюме матрицы на 2–3 предложения.',
+              '- chapters: массив РОВНО из 6 глав с указанными id и подпунктами:',
+              `  1. id: "personality", emoji: "✨", title: "Личность, таланты и ресурс", subtitle: "Характер, зона комфорта, ресурс и программы" -> items:`,
+              `     - id: "talents", title: "Личные качества и 3 таланта", numbers: "${m.a} · ${m.b} · ${m.c}"`,
+              `     - id: "comfort", title: "Точка душевного комфорта", numbers: "${m.e}"`,
+              `     - id: "resource", title: "Что открывает блага и ресурс", numbers: "${m.a} · ${m.e} · ${m.c}"`,
+              `     - id: "programs", title: "Ключевые программы матрицы", numbers: "${m.a}-${m.b}-${m.e}"`,
+              `  2. id: "money", emoji: "💼", title: "Деньги, карьера и самореализация", subtitle: "Денежный канал, дело для души и рост дохода" -> items:`,
+              `     - id: "money_channel", title: "Деньги в Матрице", numbers: "${m.c2}-${m.balance}-${m.money}"`,
+              `     - id: "soul_work", title: "Кем работать для Души и самореализация", numbers: "${m.money} · ${m.c}"`,
+              `     - id: "money_40", title: "Как меняются деньги и доход после 40 лет", numbers: "${m.c} · ${m.purposes.social}"`,
+              `  3. id: "relations", emoji: "💕", title: "Отношения и семья", subtitle: "Любовный канал и детско-родительские сценарии" -> items:`,
+              `     - id: "love_channel", title: "Отношения в Матрице", numbers: "${m.d2}-${m.love}-${m.balance}"`,
+              `     - id: "parents_kids", title: "Детско-родительская карма", numbers: "${m.a}-${m.a1}-${m.a2}"`,
+              `  4. id: "karma", emoji: "🌀", title: "Карма и род", subtitle: "Кармический хвост, уроки 40 лет и родовые задачи" -> items:`,
+              `     - id: "karmic_tail", title: "Кармический хвост и задачи прошлых воплощений", numbers: "${m.karmicTail.join('-')}"`,
+              `     - id: "spiritual_karma", title: "Духовная карма и задача 40 лет", numbers: "${m.c} · ${m.purposes.spiritual}"`,
+              `     - id: "ancestral", title: "Родовые задачи до 7 колена", numbers: "М: ${m.f}/${m.h} · Ж: ${m.g}/${m.i}"`,
+              `  5. id: "purpose", emoji: "🧭", title: "Предназначение и прогноз по годам", subtitle: "Личное, социальное, духовное и энергии лет" -> items:`,
+              `     - id: "purposes", title: "Предназначение", numbers: "${m.purposes.personal} · ${m.purposes.social} · ${m.purposes.spiritual} · ${m.purposes.planetary}"`,
+              `     - id: "years", title: "Разбор по годам", numbers: "${m.yearlyEnergies.map((y) => `${y.age}л: ${y.energy}`).join(' · ')}"`,
+              `  6. id: "health", emoji: "🌿", title: "Карта здоровья", subtitle: "Энергетика чакр и бережная профилактика" -> items:`,
+              `     - id: "health_risks", title: "Предрасположенность и психосоматика", numbers: "Итог: ${m.chakraTotal.physics}/${m.chakraTotal.energy}/${m.chakraTotal.emotions}"`,
+            ].join('\n');
 
         const aiRes = await fetchGeminiWithFallback(
           `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
@@ -246,8 +289,9 @@ export async function POST(req: NextRequest) {
             const parsed = JSON.parse(jsonMatch[0]);
             if (Array.isArray(parsed.chapters) && parsed.chapters.length > 0) {
               result = {
-                person_name: cleanName,
-                birth_date: birthDate,
+                person_name: displayName,
+                birth_date: isPair ? `${birthDate} + ${partnerBirthDate}` : birthDate,
+                is_pair: isPair,
                 short_summary: parsed.short_summary || result.short_summary,
                 matrix: m,
                 chapters: parsed.chapters,
@@ -281,7 +325,7 @@ export async function POST(req: NextRequest) {
           user_id: userId,
           astro_summary: {
             ...prevAstro,
-            ...(isSelf
+            ...(effectiveIsSelf
               ? {
                   _matrix_chart: result,
                   _matrix_summary: summaryLine,
