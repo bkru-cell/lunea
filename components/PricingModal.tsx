@@ -17,21 +17,27 @@ const OFFERS: Array<{
   highlight?: boolean;
   title: string;
   priceByn: string;
-  priceSub: string;
+  priceRub: string;
+  priceStarsLabel: string;
+  tributeUrl: string;
   desc: string;
 }> = [
   {
     key: 'sos',
     title: '✨ Искра · 5 разборов',
     priceByn: '4.99 BYN',
-    priceSub: '~149 ₽ · 75 ⭐',
+    priceRub: '~149 ₽',
+    priceStarsLabel: '75 ⭐',
+    tributeUrl: 'https://web.tribute.tg/p/NVl',
     desc: 'Пакет не сгорает — натальная карта, совместимость, Таро или скриншот',
   },
   {
     key: 'week',
     title: '🌌 Сумерки · 7 дней',
     priceByn: '7.99 BYN',
-    priceSub: '~239 ₽ · 120 ⭐',
+    priceRub: '~239 ₽',
+    priceStarsLabel: '120 ⭐',
+    tributeUrl: 'https://web.tribute.tg/p/NVm',
     desc: 'Безлимитные разборы, совместимость, Таро и Подружка 24/7 на неделю',
   },
   {
@@ -40,7 +46,9 @@ const OFFERS: Array<{
     highlight: true,
     title: '🌕 Полнолуние · 1 месяц',
     priceByn: '14.99 BYN',
-    priceSub: '~449 ₽ · 220 ⭐',
+    priceRub: '~449 ₽',
+    priceStarsLabel: '220 ⭐',
+    tributeUrl: 'https://web.tribute.tg/p/NVn',
     desc: 'Полный доступ ко всем раскладам, совместимости и Подружке 24/7',
   },
   {
@@ -48,7 +56,9 @@ const OFFERS: Array<{
     badge: 'Выгода ~50%',
     title: '🌑 Затмение · 1 год',
     priceByn: '89.99 BYN',
-    priceSub: '~2 690 ₽ · 1 350 ⭐',
+    priceRub: '~2 690 ₽',
+    priceStarsLabel: '1 350 ⭐',
+    tributeUrl: 'https://web.tribute.tg/p/NVo',
     desc: 'Максимум поддержки на весь год (~7.50 BYN / мес)',
   },
 ];
@@ -60,6 +70,7 @@ export default function PricingModal({
   onPurchased,
 }: PricingModalProps) {
   const [buyingKey, setBuyingKey] = useState<PlanOfferKey | null>(null);
+  const [waitingCardSync, setWaitingCardSync] = useState(false);
   const [error, setError] = useState('');
 
   React.useEffect(() => {
@@ -71,9 +82,59 @@ export default function PricingModal({
     };
   }, [open]);
 
+  // Автообновление профиля, когда пользователь вернулся после оплаты картой в Tribute
+  React.useEffect(() => {
+    if (!open || !waitingCardSync) return;
+    const syncProfile = async () => {
+      try {
+        const res = await fetch(`/api/payments/stars?userId=${encodeURIComponent(user.id)}`);
+        const data = await res.json();
+        if (res.ok && data.user) {
+          onPurchased(data.user);
+        }
+      } catch {
+        // ignore
+      }
+    };
+    const onFocus = () => {
+      void syncProfile();
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        void syncProfile();
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [open, waitingCardSync, user.id, onPurchased]);
+
   if (!open) return null;
 
-  const handleBuy = async (offerKey: PlanOfferKey) => {
+  const handleBuyCard = (tributeUrl: string) => {
+    setError('');
+    setWaitingCardSync(true);
+    const tg = (
+      window as unknown as {
+        Telegram?: {
+          WebApp?: {
+            openLink?: (url: string) => void;
+          };
+        };
+      }
+    ).Telegram?.WebApp;
+
+    if (tg?.openLink) {
+      tg.openLink(tributeUrl);
+    } else {
+      window.open(tributeUrl, '_blank');
+    }
+  };
+
+  const handleBuyStars = async (offerKey: PlanOfferKey) => {
     setBuyingKey(offerKey);
     setError('');
     try {
@@ -107,7 +168,6 @@ export default function PricingModal({
 
       tg.openInvoice(data.invoiceUrl, async (status: string) => {
         if (status === 'paid') {
-          // Ждём 1 сек, пока вебхук обновит базу, и подтягиваем свежий профиль
           for (let attempt = 0; attempt < 3; attempt++) {
             await new Promise((r) => setTimeout(r, 900));
             try {
@@ -201,18 +261,28 @@ export default function PricingModal({
                   {offer.desc}
                 </p>
                 <p className="text-[10px] text-[#9DA3C2]/75">
-                  {offer.priceSub}
+                  Картой {offer.priceRub} · или {offer.priceStarsLabel}
                 </p>
               </div>
 
-              <button
-                type="button"
-                disabled={buyingKey !== null}
-                onClick={() => handleBuy(offer.key)}
-                className="px-3.5 py-2.5 rounded-xl lunea-gold-btn text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
-              >
-                {buyingKey === offer.key ? '...' : offer.priceByn}
-              </button>
+              <div className="flex flex-col gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={buyingKey !== null}
+                  onClick={() => handleBuyCard(offer.tributeUrl)}
+                  className="px-3.5 py-2 rounded-xl lunea-gold-btn text-xs font-semibold whitespace-nowrap disabled:opacity-50"
+                >
+                  {offer.priceByn}
+                </button>
+                <button
+                  type="button"
+                  disabled={buyingKey !== null}
+                  onClick={() => handleBuyStars(offer.key)}
+                  className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-medium text-[#F7F5F0] whitespace-nowrap disabled:opacity-50 transition"
+                >
+                  {buyingKey === offer.key ? '...' : offer.priceStarsLabel}
+                </button>
+              </div>
             </div>
           ))}
         </div>
