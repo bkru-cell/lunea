@@ -138,16 +138,27 @@ export default function PricingModal({
     }
   };
 
+  const hasActiveSub =
+    Boolean(user.is_admin) ||
+    (['week', 'month', 'year'].includes(String(user.plan_code || '')) &&
+      Boolean(user.subscription_expires_at) &&
+      new Date(user.subscription_expires_at!).getTime() > Date.now());
+  const isOutOfReadings =
+    !hasActiveSub &&
+    Number(user.free_deep_readings_left || 0) + Number(user.paid_deep_readings_left || 0) <= 0;
+
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
       <div className="w-full max-w-md rounded-3xl bg-[#141833] border border-[#E6C27A]/40 p-5 space-y-4 max-h-[90vh] overflow-y-auto overscroll-contain">
         <div className="flex items-start justify-between gap-2">
           <div>
             <span className="text-[10px] uppercase tracking-[0.25em] text-[#E6C27A]">
-              LUNÉA · ТАРИФЫ
+              {isOutOfReadings ? 'РАЗБОРЫ ЗАКОНЧИЛИСЬ' : 'LUNÉA · ТАРИФЫ'}
             </span>
             <h2 className="text-lg font-semibold text-[#F7F5F0] mt-0.5">
-              Бережная ясность без лишних пауз
+              {isOutOfReadings
+                ? 'Открой доступ или забери +2 за подругу'
+                : 'Бережная ясность без лишних пауз'}
             </h2>
           </div>
           <button
