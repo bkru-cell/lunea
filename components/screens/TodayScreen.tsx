@@ -280,7 +280,10 @@ export default function TodayScreen({
         <p className="text-xs text-[#9DA3C2] mb-2.5">
           Как ты себя чувствуешь сейчас?
         </p>
-        <div className="grid grid-cols-5 gap-1.5">
+        <p className="text-[11px] text-[#9DA3C2] mb-2.5">
+          Выбери перед тем, как тянуть карту дня — она подстроится под твоё состояние
+        </p>
+        <div className="flex flex-wrap justify-center gap-2">
           {MOODS.map((m) => {
             const active = selectedMood === m.id;
             return (
@@ -288,7 +291,7 @@ export default function TodayScreen({
                 key={m.id}
                 type="button"
                 onClick={() => handleMoodSelect(m.id)}
-                className={`flex flex-col items-center py-2 px-1 rounded-xl border text-center transition-all ${
+                className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-center whitespace-nowrap transition-all ${
                   active
                     ? 'bg-[#E6C27A]/20 border-[#E6C27A] text-[#F7F5F0]'
                     : 'bg-[#0B0D1E]/60 border-white/10 text-[#9DA3C2]'
