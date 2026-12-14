@@ -726,6 +726,23 @@ export default function TarotAstroScreen({
                 >
                   💬 Обсудить расклад в чате с LUNÉA
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const refLink = `https://t.me/BatLuneabot?startapp=ref_${user.telegram_id}`;
+                    const cardNames = cards.map((c) => c.card).filter(Boolean).join(', ');
+                    const text = `Мне только что выпал расклад в LUNÉA 🔮 (${cardNames || 'Таро'}) — попадание в точку! Зайди по моей ссылке, нам обеим дадут по +2 бесплатных разбора ✨`;
+                    const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(refLink)}&text=${encodeURIComponent(text)}`;
+                    const tg = (window as unknown as {
+                      Telegram?: { WebApp?: { openTelegramLink?: (url: string) => void } };
+                    }).Telegram?.WebApp;
+                    if (tg?.openTelegramLink) tg.openTelegramLink(shareUrl);
+                    else window.open(shareUrl, '_blank');
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-[#F7F5F0]"
+                >
+                  💌 Поделиться раскладом (+2 разбора)
+                </button>
               </div>
             </section>
           )}
@@ -902,6 +919,22 @@ export default function TarotAstroScreen({
                   className="w-full py-3 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
                 >
                   💬 Обсудить карту в чате с LUNÉA
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const refLink = `https://t.me/BatLuneabot?startapp=ref_${user.telegram_id}`;
+                    const text = 'Сделала разбор натальной карты в LUNÉA ✨ Очень точно попало в характер и отношения. Зайди по моей ссылке — нам обеим дадут по +2 бесплатных разбора 🌙';
+                    const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(refLink)}&text=${encodeURIComponent(text)}`;
+                    const tg = (window as unknown as {
+                      Telegram?: { WebApp?: { openTelegramLink?: (url: string) => void } };
+                    }).Telegram?.WebApp;
+                    if (tg?.openTelegramLink) tg.openTelegramLink(shareUrl);
+                    else window.open(shareUrl, '_blank');
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-[#F7F5F0]"
+                >
+                  💌 Поделиться результатом (+2 разбора)
                 </button>
               </div>
 
