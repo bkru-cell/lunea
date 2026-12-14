@@ -178,7 +178,50 @@ function toInputDate(d: Date): string {
   ).padStart(2, '0')}`;
 }
 
-export default function AdminScreen({ onBack }: AdminScreenProps) {
+class AdminErrorBoundary extends React.Component<
+  { children: React.ReactNode; onBack: () => void },
+  { error: Error | null }
+> {
+  constructor(props: { children: React.ReactNode; onBack: () => void }) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="p-4 space-y-3 text-xs text-rose-200">
+          <button
+            type="button"
+            onClick={this.props.onBack}
+            className="px-3 py-1.5 rounded-xl bg-white/10 text-white"
+          >
+            ← Назад
+          </button>
+          <p className="font-semibold text-sm text-rose-300">Ошибка в CRM:</p>
+          <pre className="p-3 rounded-xl bg-black/50 whitespace-pre-wrap break-all text-[11px]">
+            {this.state.error.message}
+            {'\n\n'}
+            {this.state.error.stack?.slice(0, 800)}
+          </pre>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export default function AdminScreen(props: AdminScreenProps) {
+  return (
+    <AdminErrorBoundary onBack={props.onBack}>
+      <AdminScreenInner {...props} />
+    </AdminErrorBoundary>
+  );
+}
+
+function AdminScreenInner({ onBack }: AdminScreenProps) {
   const [tab, setTab] = useState<CrmTab>('clients');
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [orders, setOrders] = useState<AdminOrderRow[]>([]);
