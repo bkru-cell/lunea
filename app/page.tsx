@@ -215,6 +215,8 @@ export default function LuneaHomePage() {
             user={user}
             memory={memory}
             onMemoryUpdate={setMemory}
+            onUserUpdate={setUser}
+            onOpenPaywall={() => setPricingOpen(true)}
             onDiscussInChat={openChatWithContext}
           />
         </div>

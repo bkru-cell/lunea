@@ -203,6 +203,7 @@ export default function CompanionScreen({
       }
 
       if (res.status === 402 || data?.limitReached) {
+        onUserUpdate({ ...user, free_deep_readings_left: 0, paid_deep_readings_left: 0 });
         onOpenPaywall?.();
         setMessages((prev) => [
           ...prev,

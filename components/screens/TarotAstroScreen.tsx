@@ -328,6 +328,7 @@ export default function TarotAstroScreen({
       });
       const data = await res.json();
       if (res.status === 402 || data?.limitReached) {
+        onUserUpdate?.({ ...user, free_deep_readings_left: 0, paid_deep_readings_left: 0 });
         onOpenPaywall?.();
         return;
       }
@@ -398,6 +399,7 @@ export default function TarotAstroScreen({
       });
       const data = await res.json();
       if (res.status === 402 || data?.limitReached) {
+        onUserUpdate?.({ ...user, free_deep_readings_left: 0, paid_deep_readings_left: 0 });
         onOpenPaywall?.();
         throw new Error(data?.error || 'Бесплатные разборы закончились');
       }
