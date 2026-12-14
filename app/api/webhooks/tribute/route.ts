@@ -139,13 +139,15 @@ export async function POST(req: NextRequest) {
 
     const { error: orderErr } = await supabase.from('orders').insert({
       user_id: user.id,
-      plan_code: offer.key,
+      product_code: offer.key,
       amount_rub: offer.priceRub,
-      currency: 'RUB',
+      amount_stars: 0,
+      payment_method: 'tribute',
       status: 'paid',
-      provider: 'tribute',
-      metadata: {
+      external_payment_id: payload.order_id ? String(payload.order_id) : null,
+      meta: {
         title: offer.title,
+        plan_code: offer.key,
         amount_byn: offer.priceByn,
         amount_rub: offer.priceRub,
         event: eventName,
@@ -167,7 +169,7 @@ export async function POST(req: NextRequest) {
         : `✨ Оплата прошла! Начислено <b>+${offer.sosCredits} глубоких разборов</b> (${offer.title}). Возвращайся в LUNÉA 🌙`
     );
 
-    return NextResponse.json({ ok: true, granted: offer.key, orderLogged: !orderErr });
+    return NextResponse.json({ ok: true, granted: offer.key, orderLogged: !orderErr, orderError: orderErr?.message || null });
   } catch (error: unknown) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Tribute webhook error' },
