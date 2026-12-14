@@ -215,6 +215,7 @@ export default function LuneaHomePage() {
             user={user}
             memory={memory}
             onMemoryUpdate={setMemory}
+            onUserUpdate={setUser}
             initialPrompt={chatSeedPrompt}
             onInitialPromptConsumed={() => setChatSeedPrompt(null)}
           />
