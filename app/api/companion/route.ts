@@ -2,10 +2,7 @@ export const maxDuration = 60;
 
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase';
-import {
-  fetchGeminiWithFallback,
-  generateLuneaGeminiText,
-} from '@/lib/gemini';
+import { fetchGeminiWithFallback } from '@/lib/gemini';
 
 interface ChatMessage {
   id: string;
@@ -276,7 +273,7 @@ export async function POST(req: NextRequest) {
 
     const reply = hasImages
       ? await generateMultimodalReply(prompt, rawImages, '')
-      : await generateLuneaGeminiText(prompt, fallbackReply);
+      : await generateMultimodalReply(prompt, [], fallbackReply);
 
     if (hasImages && !reply) {
       return NextResponse.json(
