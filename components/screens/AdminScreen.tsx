@@ -452,7 +452,7 @@ function AdminScreenInner({ onBack }: AdminScreenProps) {
       paidPct: pct(paid, entered),
       paywallToPaidPct: pct(paid, openedPaywall),
     };
-  }, [users, paidOrders, periodMode, selectedMonth, customFrom, customTo]);
+  }, [users, paidOrders, isInPeriod]);
 
   // Аналитика по периоду: Приход / Уход
   const flowStats = useMemo(() => {
