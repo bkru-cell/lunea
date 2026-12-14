@@ -278,6 +278,14 @@ export default function TarotAstroScreen({
   const isCustomSpread = selectedSpread === 'custom_question';
   const requiredCardCount = selectedSpread === 'daily_advice' ? 1 : 3;
   const fanReady = selectedFanCards.length === requiredCardCount;
+  const hasActiveSubForTarot =
+    Boolean(user.is_admin) ||
+    (['week', 'month', 'year'].includes(String(user.plan_code || '')) &&
+      Boolean(user.subscription_expires_at) &&
+      new Date(user.subscription_expires_at!).getTime() > Date.now());
+  const isOutOfReadings =
+    !hasActiveSubForTarot &&
+    Number(user.free_deep_readings_left || 0) + Number(user.paid_deep_readings_left || 0) <= 0;
   const canSubmitTarot =
     !loading && fanReady && (!isCustomSpread || question.trim().length > 0);
 
@@ -310,6 +318,10 @@ export default function TarotAstroScreen({
   };
 
   const handleDrawSpread = async () => {
+    if (isOutOfReadings) {
+      onOpenPaywall?.();
+      return;
+    }
     if (!canSubmitTarot) return;
     setLoading(true);
     setCards([]);
@@ -604,7 +616,7 @@ export default function TarotAstroScreen({
 
             <button
               type="button"
-              disabled={!canSubmitTarot}
+              disabled={loading || (!isOutOfReadings && !canSubmitTarot)}
               onClick={handleDrawSpread}
               className="w-full py-3.5 rounded-2xl lunea-gold-btn text-xs disabled:opacity-50 flex items-center justify-center gap-2"
             >
