@@ -7,6 +7,7 @@ import { UserMemory, UserProfile } from '@/types/lunea';
 import TarotCardVisual from '@/components/TarotCardVisual';
 import PersonDataFields from '@/components/PersonDataFields';
 import NatalChartWheel from '@/components/NatalChartWheel';
+import NatalChartChapters from '@/components/NatalChartChapters';
 import DestinyMatrixSection from '@/components/DestinyMatrixSection';
 
 interface TarotAstroScreenProps {
@@ -955,7 +956,13 @@ export default function TarotAstroScreen({
               </div>
 
               <div className="space-y-2">
-                {activeChart.sections.map((sec) => {
+                {activeChart.chapters && activeChart.chapters.length > 0 ? (
+                <NatalChartChapters
+                  chart={activeChart}
+                  onDiscussInChat={onDiscussInChat}
+                />
+              ) : (
+                activeChart.sections.map((sec) => {
                   const isOpen = Boolean(expandedIds[sec.id]);
                   return (
                     <div

@@ -1,33 +1,30 @@
 import * as Astronomy from 'astronomy-engine';
 
 const ZODIAC_SIGNS = [
-  'Овен',
-  'Телец',
-  'Близнецы',
-  'Рак',
-  'Лев',
-  'Дева',
-  'Весы',
-  'Скорпион',
-  'Стрелец',
-  'Козерог',
-  'Водолей',
-  'Рыбы',
+  'Овен', 'Телец', 'Близнецы', 'Рак', 'Лев', 'Дева',
+  'Весы', 'Скорпион', 'Стрелец', 'Козерог', 'Водолей', 'Рыбы',
 ];
 
+const SIGN_RULERS: Record<string, string> = {
+  Овен: 'Марс',
+  Телец: 'Венера',
+  Близнецы: 'Меркурий',
+  Рак: 'Луна',
+  Лев: 'Солнце',
+  Дева: 'Меркурий',
+  Весы: 'Венера',
+  Скорпион: 'Плутон и Марс',
+  Стрелец: 'Юпитер',
+  Козерог: 'Сатурн',
+  Водолей: 'Уран и Сатурн',
+  Рыбы: 'Нептун и Юпитер',
+};
+
 const ELEMENTS: Record<string, string> = {
-  Овен: 'Огонь',
-  Лев: 'Огонь',
-  Стрелец: 'Огонь',
-  Телец: 'Земля',
-  Дева: 'Земля',
-  Козерог: 'Земля',
-  Близнецы: 'Воздух',
-  Весы: 'Воздух',
-  Водолей: 'Воздух',
-  Рак: 'Вода',
-  Скорпион: 'Вода',
-  Рыбы: 'Вода',
+  Овен: 'Огонь', Лев: 'Огонь', Стрелец: 'Огонь',
+  Телец: 'Земля', Дева: 'Земля', Козерог: 'Земля',
+  Близнецы: 'Воздух', Весы: 'Воздух', Водолей: 'Воздух',
+  Рак: 'Вода', Скорпион: 'Вода', Рыбы: 'Вода',
 };
 
 const KNOWN_CITIES: Record<string, { lat: number; lon: number; tzName: string }> = {
@@ -67,6 +64,15 @@ export interface WheelPlanet {
   sign: string;
   degreeInSign: number;
   retrograde: boolean;
+  house: number | null;
+}
+
+export interface HouseCuspInfo {
+  house: number;
+  lon: number;
+  sign: string;
+  degreeInSign: number;
+  ruler: string;
 }
 
 export interface WheelAspect {
@@ -80,7 +86,8 @@ export interface NatalWheelData {
   hasExactTime: boolean;
   ascendantLon: number | null;
   mcLon: number | null;
-  houses: number[]; // 12 куспидов (Плацидус), пустой массив если время неизвестно
+  houses: number[];
+  houseCusps?: HouseCuspInfo[];
   planets: WheelPlanet[];
   aspects: WheelAspect[];
 }
@@ -94,7 +101,11 @@ export interface CalculatedChart {
   mars: string;
   rahu: string;
   ketu: string;
+  lilith: string;
+  selena: string;
+  partOfFortune: string | null;
   ascendant: string;
+  mc: string | null;
   hasExactTime: boolean;
   wheel: NatalWheelData;
 }
@@ -108,13 +119,21 @@ function degToSign(deg: number): string {
   return ZODIAC_SIGNS[idx];
 }
 
+function findHouseForLon(lon: number, cusps: number[]): number | null {
+  if (!cusps || cusps.length !== 12) return null;
+  for (let i = 0; i < 12; i++) {
+    const start = cusps[i];
+    const end = cusps[(i + 1) % 12];
+    const span = normDeg(end - start);
+    const offset = normDeg(lon - start);
+    if (offset < span) return i + 1;
+  }
+  return 1;
+}
+
 function getBodyLon(body: Astronomy.Body, time: Astronomy.AstroTime): number {
-  if (body === Astronomy.Body.Sun) {
-    return normDeg(Astronomy.SunPosition(time).elon);
-  }
-  if (body === Astronomy.Body.Moon) {
-    return normDeg(Astronomy.EclipticGeoMoon(time).lon);
-  }
+  if (body === Astronomy.Body.Sun) return normDeg(Astronomy.SunPosition(time).elon);
+  if (body === Astronomy.Body.Moon) return normDeg(Astronomy.EclipticGeoMoon(time).lon);
   const vec = Astronomy.GeoVector(body, time, true);
   return normDeg(Astronomy.Ecliptic(vec).elon);
 }
@@ -129,32 +148,20 @@ function isBodyRetrograde(body: Astronomy.Body, dateUtc: Date): boolean {
   return diff < 0;
 }
 
-// Перевод локального времени в UTC с учётом исторического DST через Intl
 function localToUtcMs(
-  year: number,
-  month: number,
-  day: number,
-  hour: number,
-  minute: number,
-  tzName?: string,
-  fallbackOffsetHours = 3
+  year: number, month: number, day: number,
+  hour: number, minute: number,
+  tzName?: string, fallbackOffsetHours = 3
 ): number {
   const wallUtc = Date.UTC(year, month - 1, day, hour, minute, 0);
-  if (!tzName) {
-    return wallUtc - fallbackOffsetHours * 3600 * 1000;
-  }
+  if (!tzName) return wallUtc - fallbackOffsetHours * 3600 * 1000;
 
   try {
     const fmt = new Intl.DateTimeFormat('en-US', {
       timeZone: tzName,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false,
     });
-
     let guess = wallUtc;
     for (let i = 0; i < 2; i++) {
       const parts = fmt.formatToParts(new Date(guess));
@@ -208,11 +215,8 @@ async function resolveCityCoords(
   return { lat: 53.9, lon: 27.5667, tzName: 'Europe/Minsk', fallbackTz: 3 };
 }
 
-// Расчёт куспидов домов по системе Плацидуса
 function calculatePlacidusHouses(
-  ramcDeg: number,
-  latDeg: number,
-  epsDeg = 23.4392911
+  ramcDeg: number, latDeg: number, epsDeg = 23.4392911
 ): { asc: number; mc: number; cusps: number[] } {
   const rad = Math.PI / 180;
   const deg = 180 / Math.PI;
@@ -228,14 +232,12 @@ function calculatePlacidusHouses(
     ) * deg
   );
 
-  // За полярным кругом Плацидус вырождается — используем равнодомную сетку от ASC
   if (Math.abs(latDeg) >= 65) {
     const cusps = Array.from({ length: 12 }, (_, i) => normDeg(asc + i * 30));
     return { asc, mc, cusps };
   }
 
   const solvePlacidusCusp = (f: number, isNocturnal: boolean): number => {
-    // f = 1/3 или 2/3
     let ra = normDeg(ramcDeg + (isNocturnal ? 180 - f * 90 : f * 90));
     for (let i = 0; i < 20; i++) {
       const raRad = ra * rad;
@@ -261,29 +263,14 @@ function calculatePlacidusHouses(
   const c3 = solvePlacidusCusp(1 / 3, true);
 
   const cusps = [
-    asc,                // 1 (AC)
-    c2,                 // 2
-    c3,                 // 3
-    normDeg(mc + 180),  // 4 (IC)
-    normDeg(c11 + 180), // 5
-    normDeg(c12 + 180), // 6
-    normDeg(asc + 180), // 7 (DC)
-    normDeg(c2 + 180),  // 8
-    normDeg(c3 + 180),  // 9
-    mc,                 // 10 (MC)
-    c11,                // 11
-    c12,                // 12
+    asc, c2, c3, normDeg(mc + 180), normDeg(c11 + 180), normDeg(c12 + 180),
+    normDeg(asc + 180), normDeg(c2 + 180), normDeg(c3 + 180), mc, c11, c12,
   ];
-
   return { asc, mc, cusps };
 }
 
 function calculateAspects(planets: WheelPlanet[]): WheelAspect[] {
-  const defs: Array<{
-    type: WheelAspect['type'];
-    angle: number;
-    orb: number;
-  }> = [
+  const defs: Array<{ type: WheelAspect['type']; angle: number; orb: number }> = [
     { type: 'conjunction', angle: 0, orb: 8 },
     { type: 'sextile', angle: 60, orb: 5 },
     { type: 'square', angle: 90, orb: 6 },
@@ -291,8 +278,11 @@ function calculateAspects(planets: WheelPlanet[]): WheelAspect[] {
     { type: 'opposition', angle: 180, orb: 8 },
   ];
 
-  // Аспекты считаем между 10 основными планетами
-  const major = planets.filter((p) => p.id !== 'rahu' && p.id !== 'ketu');
+  const majorIds = new Set([
+    'sun', 'moon', 'mercury', 'venus', 'mars',
+    'jupiter', 'saturn', 'uranus', 'neptune', 'pluto',
+  ]);
+  const major = planets.filter((p) => majorIds.has(p.id));
   const aspects: WheelAspect[] = [];
 
   for (let i = 0; i < major.length; i++) {
@@ -316,7 +306,6 @@ function calculateAspects(planets: WheelPlanet[]): WheelAspect[] {
       }
     }
   }
-
   return aspects;
 }
 
@@ -337,24 +326,39 @@ export async function calculateAstroChart(
   const minute = timeMatch ? Math.min(59, Number(timeMatch[2])) : 0;
 
   const coords = await resolveCityCoords(birthCity);
-  const utcMs = localToUtcMs(
-    year,
-    month,
-    day,
-    hour,
-    minute,
-    coords.tzName,
-    coords.fallbackTz
-  );
+  const utcMs = localToUtcMs(year, month, day, hour, minute, coords.tzName, coords.fallbackTz);
   const dateUtc = new Date(utcMs);
   const astroTime = Astronomy.MakeTime(dateUtc);
 
-  const planetSpecs: Array<{
-    id: string;
-    name: string;
-    symbol: string;
-    body: Astronomy.Body;
-  }> = [
+  let ascendant = 'Нужно время рождения';
+  let mc: string | null = null;
+  let ascendantLon: number | null = null;
+  let mcLon: number | null = null;
+  let houses: number[] = [];
+  let houseCusps: HouseCuspInfo[] = [];
+
+  if (hasExactTime) {
+    const gmstDeg = Astronomy.SiderealTime(astroTime) * 15;
+    const ramcDeg = normDeg(gmstDeg + coords.lon);
+    const placidus = calculatePlacidusHouses(ramcDeg, coords.lat);
+    ascendantLon = Math.round(placidus.asc * 100) / 100;
+    mcLon = Math.round(placidus.mc * 100) / 100;
+    houses = placidus.cusps.map((c) => Math.round(c * 100) / 100);
+    ascendant = degToSign(placidus.asc);
+    mc = degToSign(placidus.mc);
+    houseCusps = houses.map((lon, idx) => {
+      const sign = degToSign(lon);
+      return {
+        house: idx + 1,
+        lon,
+        sign,
+        degreeInSign: Math.floor(normDeg(lon) % 30),
+        ruler: SIGN_RULERS[sign] || '',
+      };
+    });
+  }
+
+  const planetSpecs: Array<{ id: string; name: string; symbol: string; body: Astronomy.Body }> = [
     { id: 'sun', name: 'Солнце', symbol: '☉', body: Astronomy.Body.Sun },
     { id: 'moon', name: 'Луна', symbol: '☽', body: Astronomy.Body.Moon },
     { id: 'mercury', name: 'Меркурий', symbol: '☿', body: Astronomy.Body.Mercury },
@@ -377,48 +381,60 @@ export async function calculateAstroChart(
       sign: degToSign(lon),
       degreeInSign: Math.floor(normDeg(lon) % 30),
       retrograde: isBodyRetrograde(spec.body, dateUtc),
+      house: findHouseForLon(lon, houses),
     };
   });
 
-  // Средний Северный узел (Раху) и Южный узел (Кету)
+  // Лунные узлы (Раху / Кету), Лилит (средний апогей Луны) и Селена (7-летний цикл)
   const T = astroTime.ut / 36525.0;
   const rahuLon = normDeg(125.04452 - 1934.136261 * T);
   const ketuLon = normDeg(rahuLon + 180);
+  const lilithLon = normDeg(263.3532465 + 4069.0137287 * T - 0.01032 * T * T);
+  const selenaLon = normDeg(191.5 + (astroTime.ut / 2556.75) * 360);
 
   planets.push(
     {
-      id: 'rahu',
-      name: 'Раху',
-      symbol: '☊',
-      lon: Math.round(rahuLon * 100) / 100,
-      sign: degToSign(rahuLon),
-      degreeInSign: Math.floor(rahuLon % 30),
-      retrograde: true,
+      id: 'rahu', name: 'Раху (Сев. узел)', symbol: '☊',
+      lon: Math.round(rahuLon * 100) / 100, sign: degToSign(rahuLon),
+      degreeInSign: Math.floor(rahuLon % 30), retrograde: true,
+      house: findHouseForLon(rahuLon, houses),
     },
     {
-      id: 'ketu',
-      name: 'Кету',
-      symbol: '☋',
-      lon: Math.round(ketuLon * 100) / 100,
-      sign: degToSign(ketuLon),
-      degreeInSign: Math.floor(ketuLon % 30),
-      retrograde: true,
+      id: 'ketu', name: 'Кету (Юж. узел)', symbol: '☋',
+      lon: Math.round(ketuLon * 100) / 100, sign: degToSign(ketuLon),
+      degreeInSign: Math.floor(ketuLon % 30), retrograde: true,
+      house: findHouseForLon(ketuLon, houses),
+    },
+    {
+      id: 'lilith', name: 'Лилит', symbol: '⚸',
+      lon: Math.round(lilithLon * 100) / 100, sign: degToSign(lilithLon),
+      degreeInSign: Math.floor(lilithLon % 30), retrograde: false,
+      house: findHouseForLon(lilithLon, houses),
+    },
+    {
+      id: 'selena', name: 'Селена', symbol: '⚹',
+      lon: Math.round(selenaLon * 100) / 100, sign: degToSign(selenaLon),
+      degreeInSign: Math.floor(selenaLon % 30), retrograde: false,
+      house: findHouseForLon(selenaLon, houses),
     }
   );
 
-  let ascendant = 'Нужно время рождения';
-  let ascendantLon: number | null = null;
-  let mcLon: number | null = null;
-  let houses: number[] = [];
-
-  if (hasExactTime) {
-    const gmstDeg = Astronomy.SiderealTime(astroTime) * 15;
-    const ramcDeg = normDeg(gmstDeg + coords.lon);
-    const placidus = calculatePlacidusHouses(ramcDeg, coords.lat);
-    ascendantLon = Math.round(placidus.asc * 100) / 100;
-    mcLon = Math.round(placidus.mc * 100) / 100;
-    houses = placidus.cusps.map((c) => Math.round(c * 100) / 100);
-    ascendant = degToSign(placidus.asc);
+  // Парс Фортуны (только при точном времени рождения)
+  let partOfFortune: string | null = null;
+  if (hasExactTime && ascendantLon !== null) {
+    const sunP = planets.find((p) => p.id === 'sun')!;
+    const moonP = planets.find((p) => p.id === 'moon')!;
+    const isDayChart = sunP.house !== null && sunP.house >= 7;
+    const pofLon = isDayChart
+      ? normDeg(ascendantLon + moonP.lon - sunP.lon)
+      : normDeg(ascendantLon + sunP.lon - moonP.lon);
+    partOfFortune = degToSign(pofLon);
+    planets.push({
+      id: 'fortune', name: 'Парс Фортуны', symbol: '⊗',
+      lon: Math.round(pofLon * 100) / 100, sign: partOfFortune,
+      degreeInSign: Math.floor(pofLon % 30), retrograde: false,
+      house: findHouseForLon(pofLon, houses),
+    });
   }
 
   const byId = Object.fromEntries(planets.map((p) => [p.id, p]));
@@ -433,13 +449,18 @@ export async function calculateAstroChart(
     mars: byId.mars.sign,
     rahu: byId.rahu.sign,
     ketu: byId.ketu.sign,
+    lilith: byId.lilith.sign,
+    selena: byId.selena.sign,
+    partOfFortune,
     ascendant,
+    mc,
     hasExactTime,
     wheel: {
       hasExactTime,
       ascendantLon,
       mcLon,
       houses,
+      houseCusps,
       planets,
       aspects: calculateAspects(planets),
     },
