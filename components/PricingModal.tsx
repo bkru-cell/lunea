@@ -232,7 +232,7 @@ export default function PricingModal({
           <button
             type="button"
             onClick={() => {
-              const refLink = `https://t.me/BatLuneabot?startapp=ref_${user.telegram_id}`;
+              const refLink = `https://t.me/BatLuneabot?startapp=${user.referral_code || `ref_${user.telegram_id}`}`;
               const text =
                 'Лови приглашение в LUNÉA 🌙 Разборы переписок, Таро и натальная карта — нам обеим дадут по +2 бесплатных разбора ✨';
               const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(refLink)}&text=${encodeURIComponent(text)}`;

@@ -206,12 +206,12 @@ export default function OnboardingFlow({
                 Приветственный подарок
               </span>
               <h1 className="text-2xl font-semibold text-[#F7F5F0]">
-                1 глубокий разбор в подарок
+                3 глубоких разбора в подарок
               </h1>
               <p className="text-sm text-[#9DA3C2] mt-3 leading-relaxed">
-                Используй его на то, что сейчас важнее всего: разбор скриншота
-                переписки с 3 вариантами ответа, расклад Таро или совместимость
-                с партнёром.
+                Используй их на то, что сейчас важнее всего: разбор скриншота
+                переписки с 3 вариантами ответа, расклад Таро, натальную карту
+                или совместимость с партнёром.
               </p>
             </div>
 
@@ -224,7 +224,11 @@ export default function OnboardingFlow({
               </div>
               <div className="flex items-center gap-2 text-[#F7F5F0]">
                 <span>✦</span>
-                <span>5 тёплых сообщений с AI-Подругой для знакомства</span>
+                <span>Обычная переписка с AI-Подругой 24/7 — бесплатно</span>
+              </div>
+              <div className="flex items-center gap-2 text-[#F7F5F0]">
+                <span>✦</span>
+                <span>Пригласи подругу по ссылке — вам обеим начислят +2 разбора</span>
               </div>
             </div>
           </div>

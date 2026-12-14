@@ -495,7 +495,7 @@ export default function ProfileScreen({
                 Пригласи подругу
               </h3>
               <p className="text-[11px] text-[#9DA3C2] leading-snug">
-                Обе получите по +2 глубоких разбора бесплатно.
+                Когда новая подруга зайдёт по твоей ссылке, вам обеим начислят +2 разбора, а бот пришлёт уведомление.
               </p>
             </div>
             <div className="flex gap-1.5">

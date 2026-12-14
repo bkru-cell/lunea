@@ -1117,7 +1117,7 @@ export default function RelationsScreen({
               <button
                 type="button"
                 onClick={() => {
-                  const refLink = `https://t.me/BatLuneabot?startapp=ref_${user.telegram_id}`;
+                  const refLink = `https://t.me/BatLuneabot?startapp=${user.referral_code || `ref_${user.telegram_id}`}`;
                   const text = 'Проверила совместимость в LUNÉA 💫 Там и разбор переписок, и Таро, и натальная карта. Зайди по моей ссылке — нам обеим дадут по +2 бесплатных разбора ✨';
                   const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(refLink)}&text=${encodeURIComponent(text)}`;
                   const tg = (window as unknown as {
