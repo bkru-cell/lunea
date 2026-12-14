@@ -47,7 +47,7 @@ async function handlePush(req: NextRequest) {
     const supabase = getSupabaseAdminClient();
     let query = supabase
       .from('users')
-      .select('telegram_id, display_name, first_name')
+      .select('telegram_id, display_name, first_name, plan_code, subscription_expires_at')
       .not('telegram_id', 'is', null);
 
     if (testTgId) {
@@ -67,10 +67,22 @@ async function handlePush(req: NextRequest) {
 
     for (const u of recipients) {
       const name = String(u.display_name || u.first_name || 'подруга').trim();
-      const text = pickText(
+      let text = pickText(
         type === 'evening' ? EVENING_TEXTS : MORNING_TEXTS,
         name
       );
+
+      if (
+        type === 'morning' &&
+        ['week', 'month', 'year'].includes(String(u.plan_code || '')) &&
+        u.subscription_expires_at
+      ) {
+        const msLeft = new Date(u.subscription_expires_at).getTime() - Date.now();
+        if (msLeft > 0 && msLeft <= 24 * 60 * 60 * 1000) {
+          text +=
+            '\n\n⏳ Напоминание: твоя подписка LUNÉA заканчивается в ближайшие 24 часа. Продли её в приложении, чтобы доступ к безлимитным разборам не прерывался ✨';
+        }
+      }
 
       try {
         const res = await fetch(
