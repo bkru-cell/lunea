@@ -6,6 +6,7 @@ import { NatalChartResult } from '@/app/api/astro/natal/route';
 import { UserMemory, UserProfile } from '@/types/lunea';
 import TarotCardVisual from '@/components/TarotCardVisual';
 import PersonDataFields from '@/components/PersonDataFields';
+import NatalChartWheel from '@/components/NatalChartWheel';
 
 interface TarotAstroScreenProps {
   user: UserProfile;
@@ -898,6 +899,13 @@ export default function TarotAstroScreen({
                     </p>
                   </div>
                 </div>
+
+                {activeChart.wheel && (
+                  <NatalChartWheel
+                    wheel={activeChart.wheel}
+                    personName={activeChart.person_name}
+                  />
+                )}
 
                 <p className="text-sm text-[#F7F5F0] leading-relaxed">
                   {activeChart.short_summary}

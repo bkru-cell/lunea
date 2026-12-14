@@ -1,6 +1,6 @@
 import { consumeReadingOrCheckLimit } from '@/lib/limits';
 import { fetchGeminiWithFallback } from '@/lib/gemini';
-import { calculateAstroChart } from '@/lib/astro';
+import { calculateAstroChart, NatalWheelData } from '@/lib/astro';
 export const maxDuration = 60;
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -24,11 +24,12 @@ export interface NatalChartResult {
   ascendant_sign: string;
   short_summary: string;
   sections: NatalSection[];
+  wheel?: NatalWheelData;
   created_at: string;
 }
 
 function buildCacheKey(birthDate: string, birthTime: string, birthCity: string): string {
-  return `${birthDate.trim()}|${birthTime.trim()}|${birthCity.trim().toLowerCase()}`;
+  return `v2|${birthDate.trim()}|${birthTime.trim()}|${birthCity.trim().toLowerCase()}`;
 }
 
 export async function GET(req: NextRequest) {
@@ -167,6 +168,7 @@ export async function POST(req: NextRequest) {
           content: `Твой Южный узел (Кету) в знаке ${calc.ketu}, а Северный узел (Раху) в знаке ${calc.rahu} — это главная ось твоего жизненного роста.`,
         },
       ],
+      wheel: calc.wheel,
       created_at: new Date().toISOString(),
     };
 
@@ -281,7 +283,9 @@ export async function POST(req: NextRequest) {
                 ascendant_sign: calc.ascendant,
                 short_summary: parsed.short_summary || chart.short_summary,
                 sections: parsed.sections,
-                created_at: new Date().toISOString(),
+                wheel: calc.wheel,
+                wheel: calc.wheel,
+      created_at: new Date().toISOString(),
               };
             }
           }

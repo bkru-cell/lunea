@@ -30,27 +30,60 @@ const ELEMENTS: Record<string, string> = {
   Рыбы: 'Вода',
 };
 
-// Координаты и базовый UTC-сдвиг для частых городов (если Nominatim не ответит)
-const KNOWN_CITIES: Record<string, { lat: number; lon: number; tz: number }> = {
-  минск: { lat: 53.9, lon: 27.5667, tz: 3 },
-  брест: { lat: 52.0976, lon: 23.734, tz: 3 },
-  гомель: { lat: 52.4345, lon: 30.9754, tz: 3 },
-  гродно: { lat: 53.6694, lon: 23.8131, tz: 3 },
-  витебск: { lat: 55.1904, lon: 30.2049, tz: 3 },
-  могилев: { lat: 53.9168, lon: 30.3449, tz: 3 },
-  могилёв: { lat: 53.9168, lon: 30.3449, tz: 3 },
-  москва: { lat: 55.7558, lon: 37.6173, tz: 3 },
-  'санкт-петербург': { lat: 59.9311, lon: 30.3609, tz: 3 },
-  питер: { lat: 59.9311, lon: 30.3609, tz: 3 },
-  киев: { lat: 50.4501, lon: 30.5234, tz: 2 },
-  варшава: { lat: 52.2297, lon: 21.0122, tz: 1 },
-  алматы: { lat: 43.222, lon: 76.8512, tz: 5 },
-  астана: { lat: 51.1694, lon: 71.4491, tz: 5 },
-  новосибирск: { lat: 55.0084, lon: 82.9357, tz: 7 },
-  екатеринбург: { lat: 56.8389, lon: 60.6057, tz: 5 },
-  казань: { lat: 55.7961, lon: 49.1064, tz: 3 },
-  краснодар: { lat: 45.0355, lon: 38.9753, tz: 3 },
+const KNOWN_CITIES: Record<string, { lat: number; lon: number; tzName: string }> = {
+  минск: { lat: 53.9, lon: 27.5667, tzName: 'Europe/Minsk' },
+  брест: { lat: 52.0976, lon: 23.734, tzName: 'Europe/Minsk' },
+  гомель: { lat: 52.4345, lon: 30.9754, tzName: 'Europe/Minsk' },
+  гродно: { lat: 53.6694, lon: 23.8131, tzName: 'Europe/Minsk' },
+  витебск: { lat: 55.1904, lon: 30.2049, tzName: 'Europe/Minsk' },
+  могилев: { lat: 53.9168, lon: 30.3449, tzName: 'Europe/Minsk' },
+  могилёв: { lat: 53.9168, lon: 30.3449, tzName: 'Europe/Minsk' },
+  москва: { lat: 55.7558, lon: 37.6173, tzName: 'Europe/Moscow' },
+  'санкт-петербург': { lat: 59.9311, lon: 30.3609, tzName: 'Europe/Moscow' },
+  питер: { lat: 59.9311, lon: 30.3609, tzName: 'Europe/Moscow' },
+  казань: { lat: 55.7961, lon: 49.1064, tzName: 'Europe/Moscow' },
+  краснодар: { lat: 45.0355, lon: 38.9753, tzName: 'Europe/Moscow' },
+  киев: { lat: 50.4501, lon: 30.5234, tzName: 'Europe/Kyiv' },
+  варшава: { lat: 52.2297, lon: 21.0122, tzName: 'Europe/Warsaw' },
+  алматы: { lat: 43.222, lon: 76.8512, tzName: 'Asia/Almaty' },
+  астана: { lat: 51.1694, lon: 71.4491, tzName: 'Asia/Almaty' },
+  новосибирск: { lat: 55.0084, lon: 82.9357, tzName: 'Asia/Novosibirsk' },
+  екатеринбург: { lat: 56.8389, lon: 60.6057, tzName: 'Asia/Yekaterinburg' },
+  лондон: { lat: 51.5074, lon: -0.1278, tzName: 'Europe/London' },
+  берлин: { lat: 52.52, lon: 13.405, tzName: 'Europe/Berlin' },
+  париж: { lat: 48.8566, lon: 2.3522, tzName: 'Europe/Paris' },
+  'нью-йорк': { lat: 40.7128, lon: -74.006, tzName: 'America/New_York' },
+  дубай: { lat: 25.2048, lon: 55.2708, tzName: 'Asia/Dubai' },
+  тбилиси: { lat: 41.7151, lon: 44.8271, tzName: 'Asia/Tbilisi' },
+  ереван: { lat: 40.1792, lon: 44.4991, tzName: 'Asia/Yerevan' },
+  ташкент: { lat: 41.2995, lon: 69.2401, tzName: 'Asia/Tashkent' },
 };
+
+export interface WheelPlanet {
+  id: string;
+  name: string;
+  symbol: string;
+  lon: number;
+  sign: string;
+  degreeInSign: number;
+  retrograde: boolean;
+}
+
+export interface WheelAspect {
+  from: string;
+  to: string;
+  type: 'conjunction' | 'sextile' | 'square' | 'trine' | 'opposition';
+  orb: number;
+}
+
+export interface NatalWheelData {
+  hasExactTime: boolean;
+  ascendantLon: number | null;
+  mcLon: number | null;
+  houses: number[]; // 12 куспидов (Плацидус), пустой массив если время неизвестно
+  planets: WheelPlanet[];
+  aspects: WheelAspect[];
+}
 
 export interface CalculatedChart {
   sun: string;
@@ -63,6 +96,7 @@ export interface CalculatedChart {
   ketu: string;
   ascendant: string;
   hasExactTime: boolean;
+  wheel: NatalWheelData;
 }
 
 function normDeg(deg: number): number {
@@ -74,17 +108,82 @@ function degToSign(deg: number): string {
   return ZODIAC_SIGNS[idx];
 }
 
-function getGeoEclipticLon(body: Astronomy.Body, time: Astronomy.AstroTime): number {
+function getBodyLon(body: Astronomy.Body, time: Astronomy.AstroTime): number {
+  if (body === Astronomy.Body.Sun) {
+    return normDeg(Astronomy.SunPosition(time).elon);
+  }
+  if (body === Astronomy.Body.Moon) {
+    return normDeg(Astronomy.EclipticGeoMoon(time).lon);
+  }
   const vec = Astronomy.GeoVector(body, time, true);
   return normDeg(Astronomy.Ecliptic(vec).elon);
 }
 
-async function resolveCityCoords(city?: string): Promise<{ lat: number; lon: number; tz: number }> {
+function isBodyRetrograde(body: Astronomy.Body, dateUtc: Date): boolean {
+  if (body === Astronomy.Body.Sun || body === Astronomy.Body.Moon) return false;
+  const t1 = Astronomy.MakeTime(dateUtc);
+  const t2 = Astronomy.MakeTime(new Date(dateUtc.getTime() + 3600 * 1000));
+  const l1 = getBodyLon(body, t1);
+  const l2 = getBodyLon(body, t2);
+  const diff = ((l2 - l1 + 540) % 360) - 180;
+  return diff < 0;
+}
+
+// Перевод локального времени в UTC с учётом исторического DST через Intl
+function localToUtcMs(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  tzName?: string,
+  fallbackOffsetHours = 3
+): number {
+  const wallUtc = Date.UTC(year, month - 1, day, hour, minute, 0);
+  if (!tzName) {
+    return wallUtc - fallbackOffsetHours * 3600 * 1000;
+  }
+
+  try {
+    const fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: tzName,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+
+    let guess = wallUtc;
+    for (let i = 0; i < 2; i++) {
+      const parts = fmt.formatToParts(new Date(guess));
+      const map: Record<string, number> = {};
+      for (const p of parts) {
+        if (p.type !== 'literal') map[p.type] = Number(p.value);
+      }
+      const h = map.hour === 24 ? 0 : map.hour;
+      const shownAsUtc = Date.UTC(map.year, map.month - 1, map.day, h, map.minute, 0);
+      const diff = shownAsUtc - wallUtc;
+      if (diff === 0) break;
+      guess -= diff;
+    }
+    return guess;
+  } catch {
+    return wallUtc - fallbackOffsetHours * 3600 * 1000;
+  }
+}
+
+async function resolveCityCoords(
+  city?: string
+): Promise<{ lat: number; lon: number; tzName?: string; fallbackTz: number }> {
   const clean = (city || '').trim().toLowerCase();
-  if (!clean) return { lat: 53.9, lon: 27.5667, tz: 3 };
+  if (!clean) return { lat: 53.9, lon: 27.5667, tzName: 'Europe/Minsk', fallbackTz: 3 };
 
   for (const [key, val] of Object.entries(KNOWN_CITIES)) {
-    if (clean.includes(key)) return val;
+    if (clean.includes(key)) {
+      return { lat: val.lat, lon: val.lon, tzName: val.tzName, fallbackTz: Math.round(val.lon / 15) };
+    }
   }
 
   try {
@@ -97,9 +196,8 @@ async function resolveCityCoords(city?: string): Promise<{ lat: number; lon: num
       if (Array.isArray(items) && items[0]?.lat && items[0]?.lon) {
         const lat = Number(items[0].lat);
         const lon = Number(items[0].lon);
-        const tz = Math.round(lon / 15);
         if (Number.isFinite(lat) && Number.isFinite(lon)) {
-          return { lat, lon, tz };
+          return { lat, lon, fallbackTz: Math.round(lon / 15) };
         }
       }
     }
@@ -107,7 +205,119 @@ async function resolveCityCoords(city?: string): Promise<{ lat: number; lon: num
     // fallback ниже
   }
 
-  return { lat: 53.9, lon: 27.5667, tz: 3 };
+  return { lat: 53.9, lon: 27.5667, tzName: 'Europe/Minsk', fallbackTz: 3 };
+}
+
+// Расчёт куспидов домов по системе Плацидуса
+function calculatePlacidusHouses(
+  ramcDeg: number,
+  latDeg: number,
+  epsDeg = 23.4392911
+): { asc: number; mc: number; cusps: number[] } {
+  const rad = Math.PI / 180;
+  const deg = 180 / Math.PI;
+  const ramc = ramcDeg * rad;
+  const eps = epsDeg * rad;
+  const lat = latDeg * rad;
+
+  const mc = normDeg(Math.atan2(Math.sin(ramc), Math.cos(ramc) * Math.cos(eps)) * deg);
+  const asc = normDeg(
+    Math.atan2(
+      Math.cos(ramc),
+      -(Math.sin(ramc) * Math.cos(eps) + Math.tan(lat) * Math.sin(eps))
+    ) * deg
+  );
+
+  // За полярным кругом Плацидус вырождается — используем равнодомную сетку от ASC
+  if (Math.abs(latDeg) >= 65) {
+    const cusps = Array.from({ length: 12 }, (_, i) => normDeg(asc + i * 30));
+    return { asc, mc, cusps };
+  }
+
+  const solvePlacidusCusp = (f: number, isNocturnal: boolean): number => {
+    // f = 1/3 или 2/3
+    let ra = normDeg(ramcDeg + (isNocturnal ? 180 - f * 90 : f * 90));
+    for (let i = 0; i < 20; i++) {
+      const raRad = ra * rad;
+      const decl = Math.atan(Math.tan(eps) * Math.sin(raRad));
+      const x = Math.max(-0.999, Math.min(0.999, -Math.tan(lat) * Math.tan(decl)));
+      const ad = Math.asin(x) * deg;
+      const nextRa = isNocturnal
+        ? normDeg(ramcDeg + 180 - f * (90 - ad))
+        : normDeg(ramcDeg + f * (90 + ad));
+      if (Math.abs(nextRa - ra) < 1e-4) {
+        ra = nextRa;
+        break;
+      }
+      ra = nextRa;
+    }
+    const raRad = ra * rad;
+    return normDeg(Math.atan2(Math.sin(raRad), Math.cos(raRad) * Math.cos(eps)) * deg);
+  };
+
+  const c11 = solvePlacidusCusp(1 / 3, false);
+  const c12 = solvePlacidusCusp(2 / 3, false);
+  const c2 = solvePlacidusCusp(2 / 3, true);
+  const c3 = solvePlacidusCusp(1 / 3, true);
+
+  const cusps = [
+    asc,                // 1 (AC)
+    c2,                 // 2
+    c3,                 // 3
+    normDeg(mc + 180),  // 4 (IC)
+    normDeg(c11 + 180), // 5
+    normDeg(c12 + 180), // 6
+    normDeg(asc + 180), // 7 (DC)
+    normDeg(c2 + 180),  // 8
+    normDeg(c3 + 180),  // 9
+    mc,                 // 10 (MC)
+    c11,                // 11
+    c12,                // 12
+  ];
+
+  return { asc, mc, cusps };
+}
+
+function calculateAspects(planets: WheelPlanet[]): WheelAspect[] {
+  const defs: Array<{
+    type: WheelAspect['type'];
+    angle: number;
+    orb: number;
+  }> = [
+    { type: 'conjunction', angle: 0, orb: 8 },
+    { type: 'sextile', angle: 60, orb: 5 },
+    { type: 'square', angle: 90, orb: 6 },
+    { type: 'trine', angle: 120, orb: 6 },
+    { type: 'opposition', angle: 180, orb: 8 },
+  ];
+
+  // Аспекты считаем между 10 основными планетами
+  const major = planets.filter((p) => p.id !== 'rahu' && p.id !== 'ketu');
+  const aspects: WheelAspect[] = [];
+
+  for (let i = 0; i < major.length; i++) {
+    for (let j = i + 1; j < major.length; j++) {
+      const a = major[i];
+      const b = major[j];
+      let diff = Math.abs(a.lon - b.lon);
+      if (diff > 180) diff = 360 - diff;
+
+      for (const d of defs) {
+        const orb = Math.abs(diff - d.angle);
+        if (orb <= d.orb) {
+          aspects.push({
+            from: a.id,
+            to: b.id,
+            type: d.type,
+            orb: Math.round(orb * 10) / 10,
+          });
+          break;
+        }
+      }
+    }
+  }
+
+  return aspects;
 }
 
 export async function calculateAstroChart(
@@ -127,44 +337,111 @@ export async function calculateAstroChart(
   const minute = timeMatch ? Math.min(59, Number(timeMatch[2])) : 0;
 
   const coords = await resolveCityCoords(birthCity);
-  const utcMs = Date.UTC(year, month - 1, day, hour - coords.tz, minute, 0);
-  const astroTime = Astronomy.MakeTime(new Date(utcMs));
+  const utcMs = localToUtcMs(
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    coords.tzName,
+    coords.fallbackTz
+  );
+  const dateUtc = new Date(utcMs);
+  const astroTime = Astronomy.MakeTime(dateUtc);
 
-  const sunLon = normDeg(Astronomy.SunPosition(astroTime).elon);
-  const moonLon = normDeg(Astronomy.EclipticGeoMoon(astroTime).lon);
-  const mercuryLon = getGeoEclipticLon(Astronomy.Body.Mercury, astroTime);
-  const venusLon = getGeoEclipticLon(Astronomy.Body.Venus, astroTime);
-  const marsLon = getGeoEclipticLon(Astronomy.Body.Mars, astroTime);
+  const planetSpecs: Array<{
+    id: string;
+    name: string;
+    symbol: string;
+    body: Astronomy.Body;
+  }> = [
+    { id: 'sun', name: 'Солнце', symbol: '☉', body: Astronomy.Body.Sun },
+    { id: 'moon', name: 'Луна', symbol: '☽', body: Astronomy.Body.Moon },
+    { id: 'mercury', name: 'Меркурий', symbol: '☿', body: Astronomy.Body.Mercury },
+    { id: 'venus', name: 'Венера', symbol: '♀', body: Astronomy.Body.Venus },
+    { id: 'mars', name: 'Марс', symbol: '♂', body: Astronomy.Body.Mars },
+    { id: 'jupiter', name: 'Юпитер', symbol: '♃', body: Astronomy.Body.Jupiter },
+    { id: 'saturn', name: 'Сатурн', symbol: '♄', body: Astronomy.Body.Saturn },
+    { id: 'uranus', name: 'Уран', symbol: '♅', body: Astronomy.Body.Uranus },
+    { id: 'neptune', name: 'Нептун', symbol: '♆', body: Astronomy.Body.Neptune },
+    { id: 'pluto', name: 'Плутон', symbol: '♇', body: Astronomy.Body.Pluto },
+  ];
+
+  const planets: WheelPlanet[] = planetSpecs.map((spec) => {
+    const lon = getBodyLon(spec.body, astroTime);
+    return {
+      id: spec.id,
+      name: spec.name,
+      symbol: spec.symbol,
+      lon: Math.round(lon * 100) / 100,
+      sign: degToSign(lon),
+      degreeInSign: Math.floor(normDeg(lon) % 30),
+      retrograde: isBodyRetrograde(spec.body, dateUtc),
+    };
+  });
 
   // Средний Северный узел (Раху) и Южный узел (Кету)
   const T = astroTime.ut / 36525.0;
   const rahuLon = normDeg(125.04452 - 1934.136261 * T);
   const ketuLon = normDeg(rahuLon + 180);
 
+  planets.push(
+    {
+      id: 'rahu',
+      name: 'Раху',
+      symbol: '☊',
+      lon: Math.round(rahuLon * 100) / 100,
+      sign: degToSign(rahuLon),
+      degreeInSign: Math.floor(rahuLon % 30),
+      retrograde: true,
+    },
+    {
+      id: 'ketu',
+      name: 'Кету',
+      symbol: '☋',
+      lon: Math.round(ketuLon * 100) / 100,
+      sign: degToSign(ketuLon),
+      degreeInSign: Math.floor(ketuLon % 30),
+      retrograde: true,
+    }
+  );
+
   let ascendant = 'Нужно время рождения';
+  let ascendantLon: number | null = null;
+  let mcLon: number | null = null;
+  let houses: number[] = [];
+
   if (hasExactTime) {
     const gmstDeg = Astronomy.SiderealTime(astroTime) * 15;
-    const lstRad = (normDeg(gmstDeg + coords.lon) * Math.PI) / 180;
-    const epsRad = (23.4392911 * Math.PI) / 180;
-    const latRad = (coords.lat * Math.PI) / 180;
-
-    const y = Math.cos(lstRad);
-    const x = -(Math.sin(lstRad) * Math.cos(epsRad) + Math.tan(latRad) * Math.sin(epsRad));
-    const ascDeg = normDeg((Math.atan2(y, x) * 180) / Math.PI);
-    ascendant = degToSign(ascDeg);
+    const ramcDeg = normDeg(gmstDeg + coords.lon);
+    const placidus = calculatePlacidusHouses(ramcDeg, coords.lat);
+    ascendantLon = Math.round(placidus.asc * 100) / 100;
+    mcLon = Math.round(placidus.mc * 100) / 100;
+    houses = placidus.cusps.map((c) => Math.round(c * 100) / 100);
+    ascendant = degToSign(placidus.asc);
   }
 
-  const sun = degToSign(sunLon);
+  const byId = Object.fromEntries(planets.map((p) => [p.id, p]));
+  const sun = byId.sun.sign;
+
   return {
     sun,
     sunElement: ELEMENTS[sun] || 'Огонь',
-    moon: degToSign(moonLon),
-    mercury: degToSign(mercuryLon),
-    venus: degToSign(venusLon),
-    mars: degToSign(marsLon),
-    rahu: degToSign(rahuLon),
-    ketu: degToSign(ketuLon),
+    moon: byId.moon.sign,
+    mercury: byId.mercury.sign,
+    venus: byId.venus.sign,
+    mars: byId.mars.sign,
+    rahu: byId.rahu.sign,
+    ketu: byId.ketu.sign,
     ascendant,
     hasExactTime,
+    wheel: {
+      hasExactTime,
+      ascendantLon,
+      mcLon,
+      houses,
+      planets,
+      aspects: calculateAspects(planets),
+    },
   };
 }
