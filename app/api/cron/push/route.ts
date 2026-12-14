@@ -86,7 +86,7 @@ async function handlePush(req: NextRequest) {
                   [
                     {
                       text: 'Открыть LUNÉA ✨',
-                      url: 'https://t.me/BatLuneabot?startapp=push',
+                      web_app: { url: (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/+$/, '') },
                     },
                   ],
                 ],

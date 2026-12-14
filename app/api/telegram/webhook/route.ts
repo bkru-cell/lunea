@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
             [
               {
                 text: 'Открыть LUNÉA ✨',
-                url: 'https://t.me/BatLuneabot?startapp=welcome',
+                web_app: { url: (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/+$/, '') },
               },
             ],
           ],
