@@ -2,6 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase';
 import { OFFERS, PlanOfferKey } from '@/app/api/orders/route';
 
+const FALLBACK_ADMIN_IDS = [685230653];
+
+function isAdminTelegramId(tgId: number): boolean {
+  if (!tgId) return false;
+  const fromEnv = (process.env.ADMIN_TELEGRAM_IDS || '')
+    .split(',')
+    .map((x) => Number(x.trim()))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  const allowed = fromEnv.length > 0 ? fromEnv : FALLBACK_ADMIN_IDS;
+  return allowed.includes(tgId);
+}
+
 async function tgCall(botToken: string, method: string, body: Record<string, unknown>) {
   await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
     method: 'POST',
@@ -37,6 +49,42 @@ export async function POST(req: NextRequest) {
       });
 
       return NextResponse.json({ ok: true });
+    }
+
+    // 1.2. Ответ админа свайпом (reply) на обращение в поддержку
+    const replyTo = update?.message?.reply_to_message;
+    const senderId = Number(update?.message?.from?.id || 0);
+    if (replyTo && isAdminTelegramId(senderId)) {
+      const sourceText = String(replyTo.text || replyTo.caption || '');
+      const uidMatch = sourceText.match(/#uid_(\d+)/);
+      if (uidMatch) {
+        const targetUserId = Number(uidMatch[1]);
+        const adminReplyText = String(update.message.text || update.message.caption || '').trim();
+        const adminPhotos = Array.isArray(update.message.photo) ? update.message.photo : [];
+
+        if (adminPhotos.length > 0) {
+          const bestPhoto = adminPhotos[adminPhotos.length - 1];
+          await tgCall(botToken, 'sendPhoto', {
+            chat_id: targetUserId,
+            photo: bestPhoto.file_id,
+            caption: adminReplyText
+              ? `💬 Ответ техподдержки LUNÉA:\n\n${adminReplyText}`
+              : '💬 Ответ техподдержки LUNÉA',
+          });
+        } else if (adminReplyText) {
+          await tgCall(botToken, 'sendMessage', {
+            chat_id: targetUserId,
+            text: `💬 Ответ техподдержки LUNÉA:\n\n${adminReplyText}`,
+          });
+        }
+
+        await tgCall(botToken, 'sendMessage', {
+          chat_id: senderId,
+          text: `✅ Ответ отправлен пользователю #uid_${targetUserId}`,
+        });
+
+        return NextResponse.json({ ok: true });
+      }
     }
 
     // 1.5. Приветствие при нажатии /start в боте
@@ -95,7 +143,6 @@ export async function POST(req: NextRequest) {
       const fromTgId = update?.message?.from?.id || parsed.tg;
       const chargeId = payment.telegram_payment_charge_id || null;
 
-      // Защита от повторного вебхука
       if (chargeId) {
         const { data: existing } = await supabase
           .from('orders')

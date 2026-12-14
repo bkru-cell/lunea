@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import AppGuideModal from '@/components/AppGuideModal';
 import PlanInfoModal from '@/components/PlanInfoModal';
+import SupportModal from '@/components/SupportModal';
 import { UserMemory, UserProfile } from '@/types/lunea';
 import PersonDataFields from '@/components/PersonDataFields';
 
@@ -24,6 +25,7 @@ export default function ProfileScreen({
   onOpenAdmin,
 }: ProfileScreenProps) {
   const [planInfoOpen, setPlanInfoOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const [referralsCount, setReferralsCount] = useState<number>(0);
 
   React.useEffect(() => {
@@ -595,6 +597,14 @@ export default function ProfileScreen({
         )}
       </section>
 
+      <button
+        type="button"
+        onClick={() => setSupportOpen(true)}
+        className="w-full py-3 rounded-full border border-[#E6C27A]/35 bg-[#E6C27A]/10 hover:bg-[#E6C27A]/15 text-xs font-medium text-[#E6C27A] transition"
+      >
+        💬 Написать в техподдержку
+      </button>
+
       {user.is_admin && onOpenAdmin && (
         <button
           type="button"
@@ -611,6 +621,12 @@ export default function ProfileScreen({
         user={user}
         totalReadings={totalReadings}
         onOpenPricing={onOpenPricing}
+      />
+
+      <SupportModal
+        open={supportOpen}
+        onClose={() => setSupportOpen(false)}
+        user={user}
       />
     </div>
   );
