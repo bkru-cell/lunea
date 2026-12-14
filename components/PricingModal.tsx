@@ -206,9 +206,39 @@ export default function PricingModal({
           ))}
         </div>
 
-        <p className="text-[11px] text-[#9DA3C2] text-center">
-          Пригласи подругу по своей ссылке — и вы обе получите по +2 разбора бесплатно.
-        </p>
+        <div className="rounded-2xl border border-[#E6C27A]/25 bg-white/[0.03] p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#F7F5F0]">
+              🎁 Или получи +2 разбора бесплатно
+            </p>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-medium">
+              Без оплаты
+            </span>
+          </div>
+          <p className="text-[11px] text-[#9DA3C2] leading-relaxed">
+            Отправь ссылку подруге — как только она зайдёт в LUNÉA, вы обе получите по +2 глубоких разбора.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              const refLink = `https://t.me/BatLuneabot?startapp=ref_${user.telegram_id}`;
+              const text =
+                'Лови приглашение в LUNÉA 🌙 Разборы переписок, Таро и натальная карта — нам обеим дадут по +2 бесплатных разбора ✨';
+              const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(refLink)}&text=${encodeURIComponent(text)}`;
+              const tg = (window as unknown as {
+                Telegram?: { WebApp?: { openTelegramLink?: (url: string) => void } };
+              }).Telegram?.WebApp;
+              if (tg?.openTelegramLink) {
+                tg.openTelegramLink(shareUrl);
+              } else {
+                window.open(shareUrl, '_blank');
+              }
+            }}
+            className="w-full py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-[#F7F5F0] transition"
+          >
+            💌 Поделиться с подругой (+2 разбора)
+          </button>
+        </div>
       </div>
     </div>
   );
