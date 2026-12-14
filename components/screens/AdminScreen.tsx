@@ -9,6 +9,7 @@ interface AdminUserRow {
   display_name?: string | null;
   first_name?: string | null;
   birth_date?: string | null;
+  paywall_opened_at?: string | null;
   birth_city?: string | null;
   plan_code?: string | null;
   subscription_expires_at?: string | null;
@@ -374,6 +375,41 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
     if (!selectedUser) return [];
     return paidOrders.filter((o) => o.user_id === selectedUser.id);
   }, [selectedUser, paidOrders]);
+
+  // Воронка конверсии за выбранный период
+  const funnelStats = useMemo(() => {
+    const cohort = users.filter((u) => isInPeriod(u.created_at));
+    const paidUserIds = new Set(
+      paidOrders.map((o) => o.user_id).filter(Boolean)
+    );
+    const entered = cohort.length;
+    const onboarded = cohort.filter((u) => Boolean(u.birth_date)).length;
+    const paid = cohort.filter(
+      (u) =>
+        paidUserIds.has(u.id) ||
+        ['sos', 'week', 'month', 'year'].includes(String(u.plan_code || ''))
+    ).length;
+    const openedPaywall = cohort.filter(
+      (u) =>
+        Boolean(u.paywall_opened_at) ||
+        paidUserIds.has(u.id) ||
+        ['sos', 'week', 'month', 'year'].includes(String(u.plan_code || ''))
+    ).length;
+
+    const pct = (part: number, total: number) =>
+      total > 0 ? Math.round((part / total) * 100) : 0;
+
+    return {
+      entered,
+      onboarded,
+      openedPaywall,
+      paid,
+      onboardedPct: pct(onboarded, entered),
+      paywallPct: pct(openedPaywall, entered),
+      paidPct: pct(paid, entered),
+      paywallToPaidPct: pct(paid, openedPaywall),
+    };
+  }, [users, paidOrders, periodMode, selectedMonth, customFrom, customTo]);
 
   // Аналитика по периоду: Приход / Уход
   const flowStats = useMemo(() => {
@@ -858,6 +894,62 @@ export default function AdminScreen({ onBack }: AdminScreenProps) {
                   ))}
                 </div>
               )}
+
+              {/* Воронка конверсии */}
+              <div className="lunea-card rounded-2xl p-3.5 border border-white/10 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-[#F7F5F0]">
+                    🎯 Воронка за период
+                  </p>
+                  <span className="text-[11px] text-[#E6C27A]">
+                    Оплата из пейволла: {funnelStats.paywallToPaidPct}%
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {[
+                    {
+                      label: '1. Зашли в приложение',
+                      val: funnelStats.entered,
+                      pct: funnelStats.entered > 0 ? 100 : 0,
+                      bar: 'bg-[#9DA3C2]/60',
+                    },
+                    {
+                      label: '2. Прошли онбординг',
+                      val: funnelStats.onboarded,
+                      pct: funnelStats.onboardedPct,
+                      bar: 'bg-sky-400/70',
+                    },
+                    {
+                      label: '3. Открыли окно оплаты',
+                      val: funnelStats.openedPaywall,
+                      pct: funnelStats.paywallPct,
+                      bar: 'bg-[#E6C27A]/80',
+                    },
+                    {
+                      label: '4. Оплатили тариф',
+                      val: funnelStats.paid,
+                      pct: funnelStats.paidPct,
+                      bar: 'bg-emerald-400/80',
+                    },
+                  ].map((step) => (
+                    <div key={step.label} className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-[#C8CCE0]">{step.label}</span>
+                        <span className="text-[#F7F5F0] font-medium">
+                          {step.val}{' '}
+                          <span className="text-[#9DA3C2]">({step.pct}%)</span>
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-white/5 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${step.bar}`}
+                          style={{ width: `${Math.max(step.pct, step.val > 0 ? 4 : 0)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
 
               <div className="lunea-card rounded-2xl p-3.5 space-y-2">
                 <p className="text-xs font-semibold text-[#F7F5F0]">
