@@ -195,12 +195,37 @@ export async function POST(req: NextRequest) {
       user = createdUser;
 
       if (referredByUserId) {
-        await supabase
+        const { data: updatedInviter } = await supabase
           .from('users')
           .update({
             free_deep_readings_left: inviterCurrentFree + 2,
           })
-          .eq('id', referredByUserId);
+          .eq('id', referredByUserId)
+          .select('telegram_id')
+          .maybeSingle();
+
+        const botToken = process.env.TELEGRAM_BOT_TOKEN;
+        if (botToken && updatedInviter?.telegram_id) {
+          const friendName = tgUser.first_name ? ` (${tgUser.first_name})` : '';
+          await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: updatedInviter.telegram_id,
+              text: `✨ Твоя подруга${friendName} зашла в LUNÉA по твоей ссылке!\n\nТебе начислено +2 глубоких разбора 🎁`,
+              reply_markup: {
+                inline_keyboard: [
+                  [
+                    {
+                      text: '🌙 Открыть LUNÉA',
+                      url: 'https://t.me/BatLuneabot?startapp=ref_bonus',
+                    },
+                  ],
+                ],
+              },
+            }),
+          }).catch(() => {});
+        }
       }
 
       await supabase
