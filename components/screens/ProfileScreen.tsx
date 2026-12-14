@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import AppGuideModal from '@/components/AppGuideModal';
 import PlanInfoModal from '@/components/PlanInfoModal';
 import { UserMemory, UserProfile } from '@/types/lunea';
 import PersonDataFields from '@/components/PersonDataFields';
@@ -32,6 +33,8 @@ export default function ProfileScreen({
       .catch(() => {});
   }, [user.id]);
   const [copiedRef, setCopiedRef] = useState(false);
+  const [homeHint, setHomeHint] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // Редактирование данных профиля
@@ -80,7 +83,7 @@ export default function ProfileScreen({
     }));
 
   const refCode = user.referral_code || 'LUNPREVIEW';
-  const refLink = `https://t.me/lunea_ai_bot?startapp=${refCode}`;
+  const refLink = `https://t.me/BatLuneabot?startapp=${refCode}`;
   const displayName = user.display_name || user.first_name || 'Алина';
   const initial = displayName.trim().charAt(0).toUpperCase() || 'L';
   const totalReadings =
@@ -131,6 +134,19 @@ export default function ProfileScreen({
       setSaveError(err instanceof Error ? err.message : 'Ошибка сохранения');
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleAddToHomeScreen = () => {
+    const tg = (
+      window as unknown as {
+        Telegram?: { WebApp?: { addToHomeScreen?: () => void } };
+      }
+    ).Telegram?.WebApp;
+    if (tg && typeof tg.addToHomeScreen === 'function') {
+      tg.addToHomeScreen();
+    } else {
+      setHomeHint((v) => !v);
     }
   };
 
@@ -440,45 +456,85 @@ export default function ProfileScreen({
         </div>
       </section>
 
-      {/* Реферальная ссылка */}
-      <section className="lunea-card rounded-3xl p-4 space-y-3">
-        <div>
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-[#F7F5F0]">
-              Пригласи подругу 🎁
-            </h3>
-            <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#E6C27A]/15 border border-[#E6C27A]/30 text-[#E6C27A]">
-              Приглашено: {referralsCount}
-            </span>
+      {/* Два квадрата: На экран домой + Рефералка */}
+        <section className="grid grid-cols-2 gap-3">
+          {/* Левый квадрат: На экран домой */}
+          <div className="lunea-card rounded-3xl p-4 flex flex-col justify-between gap-3">
+            <div className="space-y-1.5">
+              <div className="w-9 h-9 rounded-2xl bg-[#E6C27A]/15 border border-[#E6C27A]/30 flex items-center justify-center text-lg">
+                📲
+              </div>
+              <h3 className="text-xs font-semibold text-[#F7F5F0] leading-snug">
+                На экран домой
+              </h3>
+              <p className="text-[11px] text-[#9DA3C2] leading-snug">
+                Вынеси иконку LUNÉA на экран телефона для быстрого входа.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleAddToHomeScreen}
+              className="w-full py-2.5 rounded-2xl bg-[#E6C27A]/15 border border-[#E6C27A]/40 text-[11px] font-medium text-[#E6C27A]"
+            >
+              Добавить иконку
+            </button>
           </div>
-          <p className="text-xs text-[#9DA3C2] mt-1 leading-relaxed">
-            Поделись ссылкой — когда подруга зайдёт в LUNÉA, вы обе получите по
-            +2 глубоких разбора бесплатно.
-          </p>
-        </div>
+
+          {/* Правый квадрат: Рефералка */}
+          <div className="lunea-card rounded-3xl p-4 flex flex-col justify-between gap-3">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-1">
+                <div className="w-9 h-9 rounded-2xl bg-[#E6C27A]/15 border border-[#E6C27A]/30 flex items-center justify-center text-lg">
+                  🎁
+                </div>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#E6C27A]/15 border border-[#E6C27A]/30 text-[#E6C27A]">
+                  {referralsCount} др.
+                </span>
+              </div>
+              <h3 className="text-xs font-semibold text-[#F7F5F0] leading-snug">
+                Пригласи подругу
+              </h3>
+              <p className="text-[11px] text-[#9DA3C2] leading-snug">
+                Обе получите по +2 глубоких разбора бесплатно.
+              </p>
+            </div>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={handleShareTelegram}
+                className="flex-1 py-2.5 rounded-2xl bg-[#E6C27A] text-[#0B0D1E] text-[11px] font-semibold"
+              >
+                Отправить
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyRef}
+                title="Скопировать ссылку"
+                className="px-2.5 py-2.5 rounded-2xl bg-[#0B0D1E] border border-white/15 text-[11px] text-[#F7F5F0]"
+              >
+                {copiedRef ? '✓' : '📋'}
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {homeHint && (
+          <div className="lunea-card rounded-2xl p-3 border border-[#E6C27A]/30 text-[11px] text-[#D6DAE8] leading-relaxed">
+            Нажми на кнопку <strong>«⋯»</strong> в правом верхнем углу окна Telegram и выбери{' '}
+            <strong>«Добавить на экран Домой»</strong>.
+          </div>
+        )}
+
         <button
           type="button"
-          onClick={handleShareTelegram}
-          className="w-full py-2.5 rounded-full lunea-gold-btn text-xs font-semibold"
+          onClick={() => setGuideOpen(true)}
+          className="w-full lunea-card rounded-2xl px-4 py-3 flex items-center justify-between text-xs text-[#D6DAE8] border border-white/10"
         >
-          Поделиться в Telegram ✨
+          <span>✨ Как пользоваться LUNÉA (краткий гид)</span>
+          <span className="text-[#E6C27A]">Открыть →</span>
         </button>
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            readOnly
-            value={refLink}
-            className="flex-1 min-w-0 h-[40px] rounded-full bg-[#0B0D1E] border border-white/10 px-3.5 text-[11px] text-[#F7F5F0]"
-          />
-          <button
-            type="button"
-            onClick={handleCopyRef}
-            className="h-[40px] px-4 rounded-full bg-[#E6C27A]/15 border border-[#E6C27A]/40 text-xs font-medium text-[#E6C27A] shrink-0"
-          >
-            {copiedRef ? 'Скопировано ✓' : 'Копировать'}
-          </button>
-        </div>
-      </section>
+
+        <AppGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
 
       {/* Управление памятью */}
       <section className="lunea-card rounded-3xl p-4 space-y-3">

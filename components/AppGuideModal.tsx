@@ -1,0 +1,102 @@
+'use client';
+
+import React, { useState } from 'react';
+
+interface AppGuideModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+const SLIDES = [
+  {
+    icon: '🌙',
+    title: 'Вкладка «Сегодня»',
+    text: 'Твоя карта дня, прогноз энергии и короткие подсказки на каждый день. Заглядывай утром, чтобы поймать настрой.',
+  },
+  {
+    icon: '💌',
+    title: 'Разбор переписок и Отношения',
+    text: 'Загружай скриншоты диалога — LUNÉA разберёт скрытые смыслы, эмоции партнёра и подскажет, как лучше ответить.',
+  },
+  {
+    icon: '🔮',
+    title: 'Таро и Натальная карта',
+    text: 'Делай расклады Таро на любую ситуацию и изучай свою астрологию. Всё сохраняется в личной памяти LUNÉA.',
+  },
+  {
+    icon: '💬',
+    title: 'Чат-подружка 24/7',
+    text: 'Обычная переписка в чате бесплатна — делись мыслями в любой момент. А если прикрепить фото, LUNÉA сделает глубокий разбор.',
+  },
+];
+
+export default function AppGuideModal({ open, onClose }: AppGuideModalProps) {
+  const [step, setStep] = useState(0);
+
+  if (!open) return null;
+
+  const slide = SLIDES[step];
+  const isLast = step === SLIDES.length - 1;
+
+  const handleClose = () => {
+    setStep(0);
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-[#070916]/85 backdrop-blur-md flex items-center justify-center px-5">
+      <div className="w-full max-w-sm lunea-card rounded-3xl p-6 border border-[#E6C27A]/30 space-y-5 text-center">
+        <div className="flex items-center justify-between text-[11px] text-[#9DA3C2]">
+          <span>
+            Гид по LUNÉA · {step + 1}/{SLIDES.length}
+          </span>
+          <button
+            type="button"
+            onClick={handleClose}
+            className="text-[#9DA3C2] hover:text-[#F7F5F0]"
+          >
+            Пропустить
+          </button>
+        </div>
+
+        <div className="py-2 space-y-3">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-[#E6C27A]/15 border border-[#E6C27A]/30 flex items-center justify-center text-3xl">
+            {slide.icon}
+          </div>
+          <h2 className="text-lg font-semibold text-[#F7F5F0]">{slide.title}</h2>
+          <p className="text-xs text-[#D6DAE8] leading-relaxed">{slide.text}</p>
+        </div>
+
+        <div className="flex items-center justify-center gap-1.5">
+          {SLIDES.map((_, idx) => (
+            <span
+              key={idx}
+              className={`h-1.5 rounded-full transition-all ${
+                idx === step ? 'w-6 bg-[#E6C27A]' : 'w-1.5 bg-white/20'
+              }`}
+            />
+          ))}
+        </div>
+
+        <div className="flex gap-2">
+          {step > 0 && (
+            <button
+              type="button"
+              onClick={() => setStep((s) => s - 1)}
+              className="px-4 py-3 rounded-2xl bg-white/5 border border-white/10 text-xs text-[#D6DAE8]"
+            >
+              Назад
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => (isLast ? handleClose() : setStep((s) => s + 1))}
+            className="flex-1 py-3 rounded-2xl bg-[#E6C27A] text-[#0B0D1E] text-xs font-semibold"
+          >
+            {isLast ? 'Понятно, поехали ✨' : 'Далее'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

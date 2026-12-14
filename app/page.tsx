@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import OnboardingFlow from '@/components/OnboardingFlow';
 import TermsGateModal from '@/components/TermsGateModal';
+import AppGuideModal from '@/components/AppGuideModal';
 import BottomNav, { NavTab } from '@/components/BottomNav';
 import TodayScreen from '@/components/screens/TodayScreen';
 import RelationsScreen from '@/components/screens/RelationsScreen';
@@ -36,6 +37,7 @@ export default function LuneaHomePage() {
   const [activeTab, setActiveTab] = useState<NavTab>('today');
   const [pricingOpen, setPricingOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [chatSeedPrompt, setChatSeedPrompt] = useState<string | null>(null);
 
   useEffect(() => {
@@ -107,6 +109,7 @@ export default function LuneaHomePage() {
         onComplete={(updatedUser, updatedMemory) => {
           setUser(updatedUser);
           setMemory(updatedMemory);
+          setGuideOpen(true);
         }}
       />
     );
@@ -232,6 +235,8 @@ export default function LuneaHomePage() {
           <AdminScreen onBack={() => setAdminOpen(false)} />
         )}
       </main>
+
+      <AppGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
 
       <PricingModal
         open={pricingOpen}
