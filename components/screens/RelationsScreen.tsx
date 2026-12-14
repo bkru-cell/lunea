@@ -3,7 +3,12 @@
 import React, { useEffect, useState } from 'react';
 import PersonDataFields from '@/components/PersonDataFields';
 import { ScreenshotAnalysisResult, UserProfile } from '@/types/lunea';
-import { CompatibilitySection } from '@/app/api/relations/compatibility/route';
+import {
+  CompatibilityChapter,
+  CompatibilitySection,
+  SynastryAspect,
+} from '@/app/api/relations/compatibility/route';
+import CompatibilityChapters from '@/components/CompatibilityChapters';
 
 interface RelationsScreenProps {
   user: UserProfile;
@@ -29,6 +34,8 @@ interface SavedPair {
     conflict_trigger?: string;
     closeness_tip?: string;
     sections?: CompatibilitySection[];
+    chapters?: CompatibilityChapter[];
+    synastry_aspects?: SynastryAspect[];
   };
 }
 
@@ -1027,7 +1034,16 @@ export default function RelationsScreen({
                 )}
               </div>
 
-              {Array.isArray(activePair.analysis?.sections) &&
+              {Array.isArray(activePair.analysis?.chapters) &&
+              activePair.analysis.chapters.length > 0 ? (
+                <CompatibilityChapters
+                  pairTitle={activePair.partner_name}
+                  score={activePair.score}
+                  chapters={activePair.analysis.chapters}
+                  synastryAspects={activePair.analysis.synastry_aspects}
+                  onDiscussInChat={onDiscussInChat}
+                />
+              ) : Array.isArray(activePair.analysis?.sections) &&
               activePair.analysis.sections.length > 0 ? (
                 <div className="space-y-2">
                   {activePair.analysis.sections.map((sec) => {
