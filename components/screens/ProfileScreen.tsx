@@ -458,6 +458,14 @@ export default function ProfileScreen({
         </div>
       </section>
 
+      <button
+        type="button"
+        onClick={() => setSupportOpen(true)}
+        className="w-full py-3 rounded-full border border-[#E6C27A]/35 bg-[#E6C27A]/10 hover:bg-[#E6C27A]/15 text-xs font-medium text-[#E6C27A] transition"
+      >
+        💬 Написать в техподдержку
+      </button>
+
       {/* Два квадрата: На экран домой + Рефералка */}
         <section className="grid grid-cols-2 gap-3">
           {/* Левый квадрат: На экран домой */}
@@ -596,14 +604,6 @@ export default function ProfileScreen({
           </div>
         )}
       </section>
-
-      <button
-        type="button"
-        onClick={() => setSupportOpen(true)}
-        className="w-full py-3 rounded-full border border-[#E6C27A]/35 bg-[#E6C27A]/10 hover:bg-[#E6C27A]/15 text-xs font-medium text-[#E6C27A] transition"
-      >
-        💬 Написать в техподдержку
-      </button>
 
       {user.is_admin && onOpenAdmin && (
         <button
