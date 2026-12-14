@@ -36,6 +36,16 @@ export default function LuneaHomePage() {
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState<NavTab>('today');
   const [pricingOpen, setPricingOpen] = useState(false);
+
+  useEffect(() => {
+    if (pricingOpen && user?.id) {
+      fetch('/api/events/paywall', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id }),
+      }).catch(() => {});
+    }
+  }, [pricingOpen, user?.id]);
   const [adminOpen, setAdminOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [chatSeedPrompt, setChatSeedPrompt] = useState<string | null>(null);
