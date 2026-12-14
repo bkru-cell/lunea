@@ -67,12 +67,22 @@ input, textarea, select {
 body.lunea-kb-open nav {
   display: none !important;
 }
-/* Разрешаем выделение и копирование текста в Telegram WebView */
-p, span, div, li, h1, h2, h3, h4, blockquote {
-  -webkit-user-select: text;
-  user-select: text;
+
+/* Разрешаем свободное выделение фрагментов текста в Telegram WebView (iOS / Android) */
+html, body {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default !important;
 }
-button, input, label, nav {
-  -webkit-user-select: none;
-  user-select: none;
+
+p, span, div, li, h1, h2, h3, h4, blockquote, .select-text, .select-text * {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-touch-callout: default !important;
+}
+
+button, nav {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
 }
