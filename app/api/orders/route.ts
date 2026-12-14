@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
       telegram_id: 999000111,
       display_name: 'Алина',
       plan_code: 'free',
-      free_deep_readings_left: 5,
+      free_deep_readings_left: 3,
       paid_deep_readings_left: 0,
       companion_messages_used: 0,
     };

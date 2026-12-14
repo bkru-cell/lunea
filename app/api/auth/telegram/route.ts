@@ -77,7 +77,7 @@ function buildFallbackProfile(
       onboarding_completed: false,
       plan_code: 'free',
       subscription_expires_at: null,
-      free_deep_readings_left: 5,
+      free_deep_readings_left: 3,
       paid_deep_readings_left: 0,
       companion_messages_used: 0,
       daily_requests_used: 0,
@@ -169,7 +169,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const startingFreeReadings = referredByUserId ? 7 : 5;
+      const startingFreeReadings = referredByUserId ? 5 : 3;
 
       const { data: createdUser, error: createError } = await supabase
         .from('users')
