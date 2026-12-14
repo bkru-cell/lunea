@@ -442,6 +442,22 @@ function AdminScreenInner({ onBack }: AdminScreenProps) {
     const pct = (part: number, total: number) =>
       total > 0 ? Math.round((part / total) * 100) : 0;
 
+    const freeCohort = cohort.filter(
+      (u) => !['week', 'month', 'year'].includes(String(u.plan_code || ''))
+    );
+    const left3Plus = freeCohort.filter(
+      (u) => Number(u.free_deep_readings_left ?? 3) >= 3
+    ).length;
+    const left2 = freeCohort.filter(
+      (u) => Number(u.free_deep_readings_left ?? 3) === 2
+    ).length;
+    const left1 = freeCohort.filter(
+      (u) => Number(u.free_deep_readings_left ?? 3) === 1
+    ).length;
+    const left0 = freeCohort.filter(
+      (u) => Number(u.free_deep_readings_left ?? 3) <= 0
+    ).length;
+
     return {
       entered,
       onboarded,
@@ -451,6 +467,10 @@ function AdminScreenInner({ onBack }: AdminScreenProps) {
       paywallPct: pct(openedPaywall, entered),
       paidPct: pct(paid, entered),
       paywallToPaidPct: pct(paid, openedPaywall),
+      left3Plus,
+      left2,
+      left1,
+      left0,
     };
   }, [users, paidOrders, isInPeriod]);
 
@@ -973,6 +993,12 @@ function AdminScreenInner({ onBack }: AdminScreenProps) {
                       val: funnelStats.paid,
                       pct: funnelStats.paidPct,
                       bar: 'bg-emerald-400/80',
+                    },
+                    {
+                      label: '↳ Дошли до 0 бесплатных разборов',
+                      val: funnelStats.left0,
+                      pct: funnelStats.entered > 0 ? Math.round((funnelStats.left0 / funnelStats.entered) * 100) : 0,
+                      bar: 'bg-[#D98A9C]/80',
                     },
                   ].map((step) => (
                     <div key={step.label} className="space-y-1">
