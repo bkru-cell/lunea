@@ -39,6 +39,43 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    // 1.5. Приветствие при нажатии /start в боте
+    const msgText = String(update?.message?.text || '').trim();
+    const chatId = update?.message?.chat?.id;
+    if (chatId && msgText.startsWith('/start')) {
+      const firstName = String(update?.message?.from?.first_name || '').trim();
+      const greeting = firstName ? `Привет, ${firstName} 🌙` : 'Привет 🌙';
+      const welcomeText = [
+        `${greeting} Добро пожаловать в **LUNÉA** — твою AI-подружку 24/7, Таро и астрологию.`,
+        '',
+        'Что тебя ждёт внутри:',
+        '• Карта дня и прогноз под твоё настроение',
+        '• Разбор переписок по скриншотам и совместимость любых пар',
+        '• Натальная карта — своя и любого человека',
+        '• Бесплатный чат 24/7 и разбор фото',
+        '',
+        'Нажми кнопку ниже, чтобы открыть приложение ✨',
+      ].join('\n');
+
+      await tgCall(botToken, 'sendMessage', {
+        chat_id: chatId,
+        text: welcomeText,
+        parse_mode: 'Markdown',
+        reply_markup: {
+          inline_keyboard: [
+            [
+              {
+                text: 'Открыть LUNÉA ✨',
+                url: 'https://t.me/BatLuneabot?startapp=welcome',
+              },
+            ],
+          ],
+        },
+      });
+
+      return NextResponse.json({ ok: true });
+    }
+
     // 2. Успешная оплата Telegram Stars
     const payment = update?.message?.successful_payment;
     if (payment) {
