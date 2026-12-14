@@ -2,7 +2,7 @@ import { PlanCode } from '@/lib/constants';
 
 export type MainFocus = 'relationships' | 'anxiety' | 'choice' | 'curiosity';
 export type CompanionMode = 'listen' | 'analyze' | 'prepare';
-export type MoodState = 'calm' | 'anxious' | 'inspired' | 'tired' | 'uncertain';
+export type MoodState = 'calm' | 'anxious' | 'inspired' | 'tired' | 'uncertain' | 'romantic';
 export type ReadingType = 'screenshot' | 'tarot' | 'daily_card' | 'compatibility' | 'pdf_report';
 
 export interface UserProfile {

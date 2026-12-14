@@ -22,6 +22,7 @@ const MOODS: Array<{ id: MoodState; label: string; emoji: string }> = [
   { id: 'inspired', label: 'Вдохновенно', emoji: '✨' },
   { id: 'tired', label: 'Устала', emoji: '🪫' },
   { id: 'uncertain', label: 'В раздумьях', emoji: '🌫️' },
+  { id: 'romantic', label: 'Влюблённо', emoji: '💗' },
 ];
 
 const THREE_CARDS_FAN = [
@@ -283,7 +284,7 @@ export default function TodayScreen({
         <p className="text-[11px] text-[#9DA3C2] mb-2.5">
           Выбери перед тем, как тянуть карту дня — она подстроится под твоё состояние
         </p>
-        <div className="flex flex-wrap justify-center gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {MOODS.map((m) => {
             const active = selectedMood === m.id;
             return (
