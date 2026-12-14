@@ -7,7 +7,7 @@ import {
   TAROT_DECK,
   TarotCardItem,
 } from '@/lib/tarot-and-daily';
-import { MoodState, UserProfile } from '@/types/lunea';
+import { UserProfile } from '@/types/lunea';
 import TarotCardVisual from '@/components/TarotCardVisual';
 import { NextCardTimer } from '@/components/NextCardTimer';
 
@@ -16,14 +16,23 @@ interface TodayScreenProps {
   onGoToRelations: () => void;
 }
 
-const MOODS: Array<{ id: MoodState; label: string; emoji: string }> = [
+const MOODS: Array<{ id: string; label: string; emoji: string }> = [
   { id: 'calm', label: 'Спокойно', emoji: '🌿' },
   { id: 'anxious', label: 'Тревожно', emoji: '🌧️' },
   { id: 'inspired', label: 'Вдохновенно', emoji: '✨' },
   { id: 'tired', label: 'Устала', emoji: '🪫' },
   { id: 'uncertain', label: 'В раздумьях', emoji: '🌫️' },
   { id: 'romantic', label: 'Влюблённо', emoji: '💗' },
+  { id: 'uplifted', label: 'На подъёме', emoji: '☀️' },
+  { id: 'irritated', label: 'Раздражение', emoji: '⚡' },
+  { id: 'empty', label: 'Пустота', emoji: '🫧' },
+  { id: 'changes', label: 'Жду перемен', emoji: '🦋' },
+  { id: 'doubts', label: 'Сомнения', emoji: '🌀' },
+  { id: 'silence', label: 'Хочется тишины', emoji: '🌙' },
 ];
+
+const DEFAULT_VISIBLE_COUNT = 3;
+const MAX_SELECTED_MOODS = 5;
 
 const THREE_CARDS_FAN = [
   { idx: 0, label: 'I' },
@@ -49,7 +58,6 @@ function pickDailyCardBySlot(
 
 function getDailyShuffleStyle(idx: number, phase: number): React.CSSProperties {
   if (phase === 1) {
-    // Фаза 1: карты перекрещиваются — левая уходит вправо вверх, правая влево вниз
     if (idx === 0)
       return { transform: 'translate(92px, -16px) rotate(12deg)', zIndex: 30 };
     if (idx === 1)
@@ -57,17 +65,22 @@ function getDailyShuffleStyle(idx: number, phase: number): React.CSSProperties {
     return { transform: 'translate(-92px, -8px) rotate(-14deg)', zIndex: 20 };
   }
   if (phase === 2) {
-    // Фаза 2: обратный перехлёст — смена верхнего и нижнего слоя
     if (idx === 0)
       return { transform: 'translate(36px, 14px) rotate(-8deg)', zIndex: 10 };
     if (idx === 1)
       return { transform: 'translate(28px, -18px) rotate(9deg)', zIndex: 30 };
     return { transform: 'translate(-44px, 6px) rotate(10deg)', zIndex: 20 };
   }
-  // Обычное положение веером
   if (idx === 0) return { transform: 'rotate(-6deg) translateY(8px)', zIndex: 1 };
   if (idx === 1) return { transform: 'rotate(0deg) translateY(-6px)', zIndex: 2 };
   return { transform: 'rotate(6deg) translateY(8px)', zIndex: 1 };
+}
+
+function formatMoodLabels(ids: string[]): string {
+  return ids
+    .map((id) => MOODS.find((m) => m.id === id)?.label)
+    .filter(Boolean)
+    .join(', ');
 }
 
 export default function TodayScreen({
@@ -82,7 +95,8 @@ export default function TodayScreen({
   const [shuffleSalt, setShuffleSalt] = useState(0);
   const [wasRestored, setWasRestored] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [selectedMood, setSelectedMood] = useState<MoodState | null>(null);
+  const [selectedMoods, setSelectedMoods] = useState<string[]>([]);
+  const [moodsExpanded, setMoodsExpanded] = useState(false);
   const [storiesOpen, setStoriesOpen] = useState(false);
   const [copiedStory, setCopiedStory] = useState(false);
 
@@ -93,7 +107,7 @@ export default function TodayScreen({
     baseCard: TarotCardItem,
     slot: number,
     salt: number,
-    moodValue: MoodState | null,
+    moodText: string,
     astroSignValue: string
   ) => {
     setDetailLoading(true);
@@ -107,7 +121,7 @@ export default function TodayScreen({
           baseMeaning: baseCard.uprightMeaning,
           baseLoveHint: baseCard.loveHint,
           baseAdvice: baseCard.dailyAdvice,
-          mood: moodValue || '',
+          mood: moodText,
           astroSign: astroSignValue,
           userName: name,
         }),
@@ -148,7 +162,7 @@ export default function TodayScreen({
           setPickedSlot(parsed);
           setWasRestored(true);
           setCard(base);
-          fetchDeepCardDetail(base, parsed, 0, null, astro.sign);
+          fetchDeepCardDetail(base, parsed, 0, '', astro.sign);
         } else if (parsed && typeof parsed.slot === 'number') {
           const base = pickDailyCardBySlot(
             parsed.slot,
@@ -166,7 +180,7 @@ export default function TodayScreen({
               base,
               parsed.slot,
               parsed.salt || 0,
-              null,
+              '',
               astro.sign
             );
           }
@@ -184,13 +198,25 @@ export default function TodayScreen({
       .catch(() => {});
   }, [user.id]);
 
-  const handleMoodSelect = async (mood: MoodState) => {
-    setSelectedMood(mood);
-    await fetch('/api/daily', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId: user.id, mood }),
-    }).catch(() => {});
+  const handleMoodToggle = async (moodId: string) => {
+    const exists = selectedMoods.includes(moodId);
+    let next: string[];
+    if (exists) {
+      next = selectedMoods.filter((id) => id !== moodId);
+    } else {
+      if (selectedMoods.length >= MAX_SELECTED_MOODS) return;
+      next = [...selectedMoods, moodId];
+    }
+    setSelectedMoods(next);
+
+    const moodText = formatMoodLabels(next);
+    if (moodText) {
+      await fetch('/api/daily', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, mood: moodText }),
+      }).catch(() => {});
+    }
   };
 
   const handleShuffleDeck = () => {
@@ -204,6 +230,7 @@ export default function TodayScreen({
   const handlePickCard = (slot: number) => {
     if (pickingSlot !== null || shuffling) return;
     const chosenCard = pickDailyCardBySlot(slot, user.id, shuffleSalt);
+    const moodText = formatMoodLabels(selectedMoods);
     setPickingSlot(slot);
     setWasRestored(false);
 
@@ -226,19 +253,13 @@ export default function TodayScreen({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           userId: user.id,
-          mood: selectedMood,
+          mood: moodText || null,
           cardName: chosenCard.name,
           saveCard: true,
         }),
       }).catch(() => {});
 
-      fetchDeepCardDetail(
-        chosenCard,
-        slot,
-        shuffleSalt,
-        selectedMood,
-        astro.sign
-      );
+      fetchDeepCardDetail(chosenCard, slot, shuffleSalt, moodText, astro.sign);
     }, 300);
   };
 
@@ -261,6 +282,12 @@ export default function TodayScreen({
   };
 
   const isRevealed = pickedSlot !== null;
+  const visibleMoods = moodsExpanded
+    ? MOODS
+    : MOODS.filter(
+        (m, idx) => idx < DEFAULT_VISIBLE_COUNT || selectedMoods.includes(m.id)
+      );
+  const hiddenCount = MOODS.length - visibleMoods.length;
 
   return (
     <div className="space-y-4">
@@ -278,31 +305,62 @@ export default function TodayScreen({
       </section>
 
       <section className="lunea-card rounded-2xl p-4">
-        <p className="text-xs text-[#9DA3C2] mb-2.5">
-          Как ты себя чувствуешь сейчас?
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <p className="text-xs font-medium text-[#F7F5F0]">
+            Как ты себя чувствуешь сейчас?
+          </p>
+          {selectedMoods.length > 0 && (
+            <span className="text-[10px] text-[#E6C27A]">
+              Выбрано: {selectedMoods.length}/{MAX_SELECTED_MOODS}
+            </span>
+          )}
+        </div>
+        <p className="text-[11px] text-[#9DA3C2] mb-3">
+          Можно отметить несколько состояний — карта дня подстроится точнее
         </p>
-        <p className="text-[11px] text-[#9DA3C2] mb-2.5">
-          Выбери перед тем, как тянуть карту дня — она подстроится под твоё состояние
-        </p>
-        <div className="grid grid-cols-3 gap-2">
-          {MOODS.map((m) => {
-            const active = selectedMood === m.id;
+
+        <div className="flex flex-wrap gap-2">
+          {visibleMoods.map((m) => {
+            const active = selectedMoods.includes(m.id);
+            const reachedLimit =
+              !active && selectedMoods.length >= MAX_SELECTED_MOODS;
             return (
               <button
                 key={m.id}
                 type="button"
-                onClick={() => handleMoodSelect(m.id)}
-                className={`flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl border text-center whitespace-nowrap transition-all ${
+                disabled={reachedLimit}
+                onClick={() => handleMoodToggle(m.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs transition-all ${
                   active
                     ? 'bg-[#E6C27A]/20 border-[#E6C27A] text-[#F7F5F0]'
-                    : 'bg-[#0B0D1E]/60 border-white/10 text-[#9DA3C2]'
-                }`}
+                    : 'bg-[#0B0D1E]/60 border-white/10 text-[#9DA3C2] hover:border-white/25'
+                } ${reachedLimit ? 'opacity-40' : ''}`}
               >
-                <span className="text-base mb-1">{m.emoji}</span>
-                <span className="text-[10px] leading-tight">{m.label}</span>
+                <span>{m.emoji}</span>
+                <span>{m.label}</span>
               </button>
             );
           })}
+
+          {!moodsExpanded && hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setMoodsExpanded(true)}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-full border border-[#E6C27A]/35 bg-[#E6C27A]/10 text-xs text-[#E6C27A] hover:border-[#E6C27A] transition-all"
+            >
+              + Ещё ({hiddenCount})
+            </button>
+          )}
+
+          {moodsExpanded && (
+            <button
+              type="button"
+              onClick={() => setMoodsExpanded(false)}
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-full border border-white/15 bg-transparent text-xs text-[#9DA3C2] hover:text-[#F7F5F0] transition-all"
+            >
+              Свернуть
+            </button>
+          )}
         </div>
       </section>
 
@@ -395,7 +453,7 @@ export default function TodayScreen({
               initiallyFlipped={wasRestored}
             />
 
-              <NextCardTimer />
+            <NextCardTimer />
 
             {detailLoading && (
               <p className="text-[11px] text-[#E6C27A]/80 animate-pulse">

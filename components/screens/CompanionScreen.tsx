@@ -86,6 +86,29 @@ export default function CompanionScreen({
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [attachedPhotos, setAttachedPhotos] = useState<AttachedPhoto[]>([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopy = async (id: string, text: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2000);
+    } catch {
+      // ignore
+    }
+  };
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const consumedRef = useRef<string | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -313,13 +336,24 @@ export default function CompanionScreen({
           {messages.map((m) => (
             <div
               key={m.id}
-              className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-line ${
+              className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-line select-text ${
                 m.role === 'user'
                   ? 'ml-8 bg-[#E6C27A]/20 border border-[#E6C27A]/40 text-[#F7F5F0]'
                   : 'mr-6 bg-[#0B0D1E]/90 border border-white/10 text-[#F7F5F0]'
               }`}
             >
-              {m.content}
+              <div>{m.content}</div>
+              {m.role === 'assistant' && (
+                <div className="mt-2 pt-1.5 border-t border-white/5 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(m.id, m.content)}
+                    className="text-[11px] text-[#9DA3C2] hover:text-[#E6C27A] transition-colors flex items-center gap-1"
+                  >
+                    {copiedId === m.id ? '✓ Скопировано' : '📋 Скопировать'}
+                  </button>
+                </div>
+              )}
             </div>
           ))}
           {sending && (
