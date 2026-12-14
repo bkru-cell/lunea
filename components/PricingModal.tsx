@@ -82,7 +82,6 @@ export default function PricingModal({
     };
   }, [open]);
 
-  // Автообновление профиля, когда пользователь вернулся после оплаты картой в Tribute
   React.useEffect(() => {
     if (!open || !waitingCardSync) return;
     const syncProfile = async () => {
@@ -285,6 +284,22 @@ export default function PricingModal({
               </div>
             </div>
           ))}
+        </div>
+
+        <div className="rounded-2xl border border-white/10 bg-[#0B0D1E]/60 p-3.5 space-y-1.5">
+          <p className="text-xs font-semibold text-[#E6C27A]">
+            💳 Как оплатить картой (BYN / RUB)
+          </p>
+          <ol className="text-[11px] text-[#9DA3C2] leading-relaxed list-decimal list-inside space-y-0.5">
+            <li>Нажми на кнопку с ценой — откроется страница Tribute.</li>
+            <li>
+              Авторизуйся <span className="text-[#F7F5F0] font-medium">через Telegram</span> (не через почту), чтобы доступ открылся автоматически.
+            </li>
+            <li>Выбери страну своей карты и введи реквизиты.</li>
+          </ol>
+          <p className="text-[11px] text-[#E6C27A]/90 pt-1 leading-snug">
+            ⚠️ Оплата списывается в ₽ — из-за конвертации банка итоговая сумма в BYN может быть чуть выше указанной (например, ~5.50–5.80 BYN вместо 4.99 BYN).
+          </p>
         </div>
 
         <div className="rounded-2xl border border-[#E6C27A]/25 bg-white/[0.03] p-3.5 space-y-2.5">

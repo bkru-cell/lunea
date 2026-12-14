@@ -8,13 +8,14 @@ type OfferConfig = {
   days: number;
   sosCredits: number;
   priceRub: number;
+  priceByn: number;
 };
 
 const TRIBUTE_OFFERS: Record<'sos' | 'week' | 'month' | 'year', OfferConfig> = {
-  sos: { key: 'sos', title: 'Искра · 5 разборов', days: 0, sosCredits: 5, priceRub: 149 },
-  week: { key: 'week', title: 'Сумерки · 7 дней', days: 7, sosCredits: 0, priceRub: 239 },
-  month: { key: 'month', title: 'Полнолуние · 1 месяц', days: 30, sosCredits: 0, priceRub: 449 },
-  year: { key: 'year', title: 'Затмение · 1 год', days: 365, sosCredits: 0, priceRub: 2690 },
+  sos: { key: 'sos', title: '✨ Искра · 5 разборов', days: 0, sosCredits: 5, priceRub: 149, priceByn: 4.99 },
+  week: { key: 'week', title: '🌌 Сумерки · 7 дней', days: 7, sosCredits: 0, priceRub: 239, priceByn: 7.99 },
+  month: { key: 'month', title: '🌕 Полнолуние · 1 месяц', days: 30, sosCredits: 0, priceRub: 449, priceByn: 14.99 },
+  year: { key: 'year', title: '🌑 Затмение · 1 год', days: 365, sosCredits: 0, priceRub: 2690, priceByn: 89.99 },
 };
 
 function verifySignature(rawBody: string, signature: string | null, apiKey: string): boolean {
@@ -37,7 +38,6 @@ function resolveOffer(payload: Record<string, unknown>): OfferConfig | null {
   if (name.includes('полнолун') || name.includes('month')) return TRIBUTE_OFFERS.month;
   if (name.includes('затмен') || name.includes('year')) return TRIBUTE_OFFERS.year;
 
-  // Запасной вариант по сумме (Tribute обычно шлёт в копейках, например 14900)
   const rawAmount = Number(payload.amount || 0);
   const rub = rawAmount >= 10000 ? Math.round(rawAmount / 100) : Math.round(rawAmount);
   if (rub === 149) return TRIBUTE_OFFERS.sos;
@@ -84,7 +84,6 @@ export async function POST(req: NextRequest) {
     const eventName = String(event.name || '');
     const payload = event.payload || {};
 
-    // Обрабатываем только успешные покупки цифровых товаров / подписок
     if (!['new_digital_product', 'new_subscription'].includes(eventName)) {
       return NextResponse.json({ ok: true, ignored: eventName });
     }
@@ -126,30 +125,40 @@ export async function POST(req: NextRequest) {
         .eq('id', user.id);
     } else if (offer.sosCredits > 0) {
       const nextPaid = Number(user.paid_deep_readings_left || 0) + offer.sosCredits;
+      const nextPlanCode =
+        !user.plan_code || user.plan_code === 'free' ? 'sos' : user.plan_code;
+
       await supabase
         .from('users')
         .update({
+          plan_code: nextPlanCode,
           paid_deep_readings_left: nextPaid,
         })
         .eq('id', user.id);
     }
 
-    await supabase.from('orders').insert({
+    const { error: orderErr } = await supabase.from('orders').insert({
       user_id: user.id,
-      product_code: offer.key,
+      plan_code: offer.key,
       amount_rub: offer.priceRub,
-      amount_stars: 0,
-      payment_method: 'tribute',
+      currency: 'RUB',
       status: 'paid',
-      meta: {
-        provider: 'tribute',
+      provider: 'tribute',
+      metadata: {
+        title: offer.title,
+        amount_byn: offer.priceByn,
+        amount_rub: offer.priceRub,
         event: eventName,
         product_id: payload.product_id || null,
         product_name: payload.product_name || offer.title,
         raw_amount: payload.amount || null,
-        currency: payload.currency || 'rub',
+        tribute_currency: payload.currency || 'rub',
       },
     });
+
+    if (orderErr) {
+      console.error('[tribute webhook] orders insert error:', orderErr.message);
+    }
 
     await notifyUser(
       telegramUserId,
@@ -158,7 +167,7 @@ export async function POST(req: NextRequest) {
         : `✨ Оплата прошла! Начислено <b>+${offer.sosCredits} глубоких разборов</b> (${offer.title}). Возвращайся в LUNÉA 🌙`
     );
 
-    return NextResponse.json({ ok: true, granted: offer.key });
+    return NextResponse.json({ ok: true, granted: offer.key, orderLogged: !orderErr });
   } catch (error: unknown) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Tribute webhook error' },
