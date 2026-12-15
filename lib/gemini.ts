@@ -198,7 +198,7 @@ export async function fetchGeminiWithFallback(
     try {
       const res = await fetch(targetUrl, {
         ...init,
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(22000),
       });
 
       if (res.ok) {

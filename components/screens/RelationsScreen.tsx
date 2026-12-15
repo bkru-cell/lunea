@@ -397,7 +397,10 @@ export default function RelationsScreen({
         : {
             userId: user.id,
             isCustomPair: false,
+            userName: user.display_name || user.first_name || 'Ты',
             userBirthDate: user.birth_date,
+            userBirthTime: user.birth_time || '',
+            userBirthCity: user.birth_city || '',
             partnerName: partnerName.trim(),
             partnerBirthDate,
             partnerBirthTime,

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import {
   CompatibilityChapter,
+  CompatibilitySubItem,
   SynastryAspect,
 } from '@/app/api/relations/compatibility/route';
 
@@ -12,6 +13,23 @@ interface CompatibilityChaptersProps {
   chapters: CompatibilityChapter[];
   synastryAspects?: SynastryAspect[];
   onDiscussInChat?: (prompt: string) => void;
+}
+
+function getSafeItemText(item: CompatibilitySubItem): string {
+  const raw = item as CompatibilitySubItem & {
+    text?: string;
+    description?: string;
+    analysis?: string;
+    summary?: string;
+  };
+  return (
+    raw.content ||
+    raw.text ||
+    raw.description ||
+    raw.analysis ||
+    raw.summary ||
+    ''
+  ).trim();
 }
 
 export default function CompatibilityChapters({
@@ -116,6 +134,7 @@ export default function CompatibilityChapters({
                 {chapter.items.map((item) => {
                   const key = `${chapter.id}:${item.id}`;
                   const isItemOpen = Boolean(openItems[key]);
+                  const itemText = getSafeItemText(item);
                   return (
                     <div
                       key={key}
@@ -142,7 +161,8 @@ export default function CompatibilityChapters({
                       {isItemOpen && (
                         <div className="px-3 pb-3 pt-1 space-y-2.5 border-t border-white/5">
                           <p className="text-xs text-[#F7F5F0]/90 leading-relaxed whitespace-pre-line">
-                            {item.content}
+                            {itemText ||
+                              'Пересчитай эту пару ещё раз — загрузится полный разбор этого пункта по вашим планетам.'}
                           </p>
                           {onDiscussInChat && (
                             <button
@@ -151,9 +171,11 @@ export default function CompatibilityChapters({
                                 const prompt = [
                                   `Дополни, пожалуйста, подробнее пункт «${item.title}» по совместимости пары ${pairTitle} (${score}%).`,
                                   `Данные этого пункта: ${item.meta}.`,
-                                  `Краткий разбор: ${item.content.slice(0, 350)}`,
+                                  itemText ? `Краткий разбор: ${itemText.slice(0, 350)}` : '',
                                   'Объясни подробнее, как это проявляется в реальной жизни и что поможет нашей паре.',
-                                ].join('\n');
+                                ]
+                                  .filter(Boolean)
+                                  .join('\n');
                                 onDiscussInChat(prompt);
                               }}
                               className="w-full py-2 px-3 rounded-xl bg-[#E6C27A]/12 border border-[#E6C27A]/35 text-[11px] text-[#E6C27A] hover:border-[#E6C27A] transition-colors text-center"
