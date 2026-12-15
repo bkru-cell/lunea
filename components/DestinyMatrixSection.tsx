@@ -406,7 +406,7 @@ export default function DestinyMatrixSection({
 
                             {isItemOpen && (
                               <div className="px-3 pb-3 pt-1 space-y-2.5 border-t border-white/5">
-                                <p className="text-xs text-[#F7F5F0]/90 leading-relaxed whitespace-pre-line">
+                                <p className="text-sm text-[#F7F5F0] leading-relaxed whitespace-pre-line">
                                   {item.content}
                                 </p>
                                 {onDiscussInChat && (

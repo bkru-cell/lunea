@@ -301,7 +301,7 @@ export default function TodayScreen({
           </span>
         </div>
         <p className="text-xs text-[#D98A9C] font-medium">{astro.tone}</p>
-        <p className="text-xs text-[#9DA3C2] leading-relaxed">{astro.note}</p>
+        <p className="text-sm text-[#9DA3C2] leading-relaxed">{astro.note}</p>
       </section>
 
       <section className="lunea-card rounded-2xl p-4">
