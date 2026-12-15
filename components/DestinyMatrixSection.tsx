@@ -407,7 +407,10 @@ export default function DestinyMatrixSection({
                             {isItemOpen && (
                               <div className="px-3 pb-3 pt-1 space-y-2.5 border-t border-white/5">
                                 <p className="text-sm text-[#F7F5F0] leading-relaxed whitespace-pre-line">
-                                  {item.content}
+                                  {(item.content ||
+                                    (item as unknown as { text?: string; description?: string }).text ||
+                                    (item as unknown as { text?: string; description?: string }).description ||
+                                    'Пересчитай матрицу ещё раз — загрузится полный разбор этого пункта по вашим энергиям.').trim()}
                                 </p>
                                 {onDiscussInChat && (
                                   <button
@@ -418,7 +421,7 @@ export default function DestinyMatrixSection({
                                           activeResult.is_pair ? 'матрице совместимости' : 'матрице судьбы'
                                         } (${activeResult.person_name}, ${activeResult.birth_date}).`,
                                         `Цифры в этой зоне: ${item.numbers}.`,
-                                        `Краткий разбор: ${item.content.slice(0, 350)}`,
+                                        `Краткий разбор: ${(item.content || "").slice(0, 350)}`,
                                         'Объясни простым языком, как эти энергии проявляются в реальной жизни и как вывести их в плюс.',
                                       ].join('\n');
                                       onDiscussInChat(prompt);
