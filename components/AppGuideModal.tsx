@@ -7,11 +7,43 @@ interface AppGuideModalProps {
   onClose: () => void;
 }
 
-const SLIDES = [
+interface GuideSlide {
+  icon: string;
+  title: string;
+  text?: string;
+  trustPoints?: Array<{
+    label: string;
+    desc: string;
+  }>;
+  trustFooter?: string;
+}
+
+const SLIDES: GuideSlide[] = [
+  {
+    icon: '🧭',
+    title: 'Точные расчёты и честная механика',
+    trustPoints: [
+      {
+        label: 'Натальная карта, Матрица судьбы и совместимость',
+        desc: 'строятся не «на глаз» нейросетью, а по строгим математическим и астрономическим алгоритмам (эфемеридам) на основе твоей даты, времени и города рождения.',
+      },
+      {
+        label: 'Расклады Таро',
+        desc: 'формируются через независимый алгоритм перемешивания полной колоды из 78 карт и опираются на классическую систему символов и архетипов.',
+      },
+    ],
+    trustFooter:
+      'ИИ не придумывает положения планет, арканы или выпавшие карты — он работает с уже готовыми данными, чтобы перевести сложные сочетания на понятный язык и собрать глубокий персональный разбор.',
+  },
   {
     icon: '🌙',
     title: 'Вкладка «Сегодня»',
     text: 'Твоя карта дня, прогноз энергии и подсказки на каждый день. Совет: сначала отметь своё настроение, а потом тяни карту — так LUNÉA подстроит расшифровку точно под твоё состояние.',
+  },
+  {
+    icon: '💎',
+    title: 'Матрица судьбы и совместимость матриц',
+    text: 'Рассчитай свою личную Матрицу судьбы по дате рождения — узнаешь свои сильные арканы, кармические задачи, таланты, финансы и сценарии в любви. А в режиме совместимости матриц можно разобрать пару: увидеть общую энергию союза, точки притяжения и зоны роста.',
   },
   {
     icon: '💞',
@@ -69,12 +101,31 @@ export default function AppGuideModal({ open, onClose }: AppGuideModalProps) {
           </button>
         </div>
 
-        <div className="py-2 space-y-3">
+        <div className="py-1 space-y-3">
           <div className="w-16 h-16 mx-auto rounded-2xl bg-[#E6C27A]/15 border border-[#E6C27A]/30 flex items-center justify-center text-3xl">
             {slide.icon}
           </div>
           <h2 className="text-lg font-semibold text-[#F7F5F0]">{slide.title}</h2>
-          <p className="text-xs text-[#D6DAE8] leading-relaxed">{slide.text}</p>
+
+          {slide.text && (
+            <p className="text-xs text-[#D6DAE8] leading-relaxed">{slide.text}</p>
+          )}
+
+          {slide.trustPoints && (
+            <div className="text-left space-y-2.5 bg-[#E6C27A]/5 border border-[#E6C27A]/20 rounded-2xl p-3.5">
+              {slide.trustPoints.map((point, idx) => (
+                <p key={idx} className="text-[11.5px] text-[#D6DAE8] leading-relaxed">
+                  <span className="text-[#E6C27A] font-medium">✦ {point.label}</span>{' '}
+                  {point.desc}
+                </p>
+              ))}
+              {slide.trustFooter && (
+                <p className="text-[11px] text-[#9DA3C2] leading-relaxed pt-1.5 border-t border-white/10">
+                  {slide.trustFooter}
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-center gap-1.5">

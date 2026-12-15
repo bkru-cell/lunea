@@ -197,7 +197,7 @@ export default function OnboardingFlow({
         )}
 
         {step === 3 && (
-          <div className="space-y-5 text-center pt-4">
+          <div className="space-y-4 text-center pt-2">
             <div className="w-20 h-20 mx-auto rounded-full bg-gradient-to-br from-[#E6C27A]/30 to-[#D98A9C]/20 border border-[#E6C27A]/50 flex items-center justify-center text-3xl shadow-lg shadow-[#E6C27A]/15">
               🎁
             </div>
@@ -208,10 +208,10 @@ export default function OnboardingFlow({
               <h1 className="text-2xl font-semibold text-[#F7F5F0]">
                 3 глубоких разбора в подарок
               </h1>
-              <p className="text-sm text-[#9DA3C2] mt-3 leading-relaxed">
+              <p className="text-sm text-[#9DA3C2] mt-2.5 leading-relaxed">
                 Используй их на то, что сейчас важнее всего: разбор скриншота
-                переписки с 3 вариантами ответа, расклад Таро, натальную карту
-                или совместимость с партнёром.
+                переписки, расклад Таро, натальную карту, Матрицу судьбы или
+                совместимость с партнёром.
               </p>
             </div>
 
@@ -230,6 +230,18 @@ export default function OnboardingFlow({
                 <span>✦</span>
                 <span>Пригласи подругу по ссылке — вам обеим начислят +2 разбора</span>
               </div>
+            </div>
+
+            <div className="rounded-2xl p-3.5 text-left bg-[#E6C27A]/5 border border-[#E6C27A]/25 space-y-1">
+              <p className="text-[11px] font-semibold text-[#E6C27A]">
+                🧭 Точные алгоритмы, а не генерация ИИ
+              </p>
+              <p className="text-[11px] text-[#D6DAE8] leading-relaxed">
+                Натальная карта, Матрица судьбы и совместимость рассчитываются
+                по строгим астрономическим и математическим формулам, а расклады
+                Таро — через честное перемешивание полной колоды из 78 карт. ИИ
+                лишь бережно расшифровывает готовые данные.
+              </p>
             </div>
           </div>
         )}
