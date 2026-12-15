@@ -421,7 +421,9 @@ export default function TarotAstroScreen({
       if (!res.ok) {
         throw new Error(data?.error || 'Не удалось построить карту');
       }
-      decrementLocalCredit();
+      if (!data?.cached) {
+        decrementLocalCredit();
+      }
       if (isSelf) {
         setSelfChart(data.chart);
       } else {

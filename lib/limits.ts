@@ -56,14 +56,25 @@ export async function consumeReadingOrCheckLimit(
         ? Number(user.daily_requests_used || 0)
         : 0;
 
+    // Админов не ограничиваем и разборы с них не списываем
+    if (user.is_admin) {
+      return {
+        allowed: true,
+        isSubscriber: true,
+        freeLeft: Number(user.free_deep_readings_left || 0),
+        paidLeft: Number(user.paid_deep_readings_left || 0),
+        dailyUsed,
+      };
+    }
+
     const hasActiveSub =
       ['week', 'month', 'year'].includes(String(user.plan_code || '')) &&
       Boolean(user.subscription_expires_at) &&
       new Date(user.subscription_expires_at).getTime() > Date.now();
 
-    // Скрытый антиспам-лимит для подписчиков (админов не ограничиваем)
+    // Скрытый антиспам-лимит для подписчиков
     if (hasActiveSub) {
-      if (!user.is_admin && dailyUsed >= SUBSCRIBER_DAILY_ANTISPAM_LIMIT) {
+      if (dailyUsed >= SUBSCRIBER_DAILY_ANTISPAM_LIMIT) {
         return {
           allowed: false,
           status: 429,
@@ -94,7 +105,7 @@ export async function consumeReadingOrCheckLimit(
     const freeLeft = Number(user.free_deep_readings_left || 0);
     const paidLeft = Number(user.paid_deep_readings_left || 0);
 
-    if (!user.is_admin && freeLeft + paidLeft <= 0) {
+    if (freeLeft + paidLeft <= 0) {
       return {
         allowed: false,
         status: 402,

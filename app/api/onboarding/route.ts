@@ -52,17 +52,31 @@ export async function POST(req: NextRequest) {
   try {
     const supabase = getSupabaseAdminClient();
 
+    const { data: existingUser } = await supabase
+      .from('users')
+      .select('onboarding_completed, free_deep_readings_left')
+      .eq('id', userId)
+      .maybeSingle();
+
+    const updatePayload: Record<string, unknown> = {
+      display_name: displayName.trim(),
+      birth_date: birthDate,
+      birth_time: birthTime || null,
+      birth_city: birthCity?.trim() || null,
+      main_focus: mainFocus,
+      onboarding_completed: true,
+    };
+
+    if (!existingUser?.onboarding_completed) {
+      updatePayload.free_deep_readings_left = Math.max(
+        3,
+        Number(existingUser?.free_deep_readings_left ?? 3)
+      );
+    }
+
     const { data: user, error } = await supabase
       .from('users')
-      .update({
-        display_name: displayName.trim(),
-        birth_date: birthDate,
-        birth_time: birthTime || null,
-        birth_city: birthCity?.trim() || null,
-        main_focus: mainFocus,
-        onboarding_completed: true,
-        free_deep_readings_left: 3,
-      })
+      .update(updatePayload)
       .eq('id', userId)
       .select('*')
       .single();

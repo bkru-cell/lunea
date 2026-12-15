@@ -424,7 +424,7 @@ export default function RelationsScreen({
           ['week', 'month', 'year'].includes(String(user.plan_code || '')) &&
           Boolean(user.subscription_expires_at) &&
           new Date(user.subscription_expires_at!).getTime() > Date.now();
-        if (!hasActiveSub && !user.is_admin) {
+        if (!data?.cached && !hasActiveSub && !user.is_admin) {
           const freeLeft = Number(user.free_deep_readings_left || 0);
           const paidLeft = Number(user.paid_deep_readings_left || 0);
           onUserUpdate({
