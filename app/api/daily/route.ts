@@ -5,13 +5,19 @@ import {
   getDailyAstroBackground,
 } from '@/lib/tarot-and-daily';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   const today = new Date().toISOString().slice(0, 10);
-  return NextResponse.json({
-    date: today,
-    astro: getDailyAstroBackground(today),
-    card: getCardOfTheDay(today),
-  });
+  const astro = await getDailyAstroBackground(today);
+  return NextResponse.json(
+    {
+      date: today,
+      astro,
+      card: getCardOfTheDay(today),
+    },
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
 }
 
 export async function POST(req: NextRequest) {

@@ -352,70 +352,87 @@ const MINOR_ARCANA: TarotCardItem[] = SUITS.flatMap((suit) =>
 
 export const TAROT_DECK: TarotCardItem[] = [...MAJOR_ARCANA, ...MINOR_ARCANA];
 
-export function getDailyAstroBackground(
+export async function getDailyAstroBackground(
   dateStr = new Date().toISOString().slice(0, 10)
-) {
-  const moonSigns = [
-    {
-      sign: 'Луна в Рыбах ♓',
-      tone: 'Тонкая эмпатия и сны',
-      note: 'День для бережности к чувствам, музыки и тишины — не дави на себя и других.',
+): Promise<{ sign: string; tone: string; note: string }> {
+  const moonSignProfiles: Record<string, { tone: string; note: string }> = {
+    'Овен': {
+      tone: 'Живой импульс и смелость',
+      note: 'Хочется действовать быстро и по-своему — направь энергию в один конкретный шаг, не распыляясь.',
     },
-    {
-      sign: 'Луна в Тельце ♉',
+    'Телец': {
       tone: 'Заземление и тепло',
       note: 'Хорошее время для уюта, спокойных разговоров и опоры на реальные действия.',
     },
-    {
-      sign: 'Луна в Весах ♎',
+    'Близнецы': {
+      tone: 'Лёгкость, новости и диалог',
+      note: 'День располагает к общению, идеям и коротким встречам — проверяй детали, чтобы не упустить важное.',
+    },
+    'Рак': {
+      tone: 'Забота и дом',
+      note: 'Хочется безопасности и своих людей — береги свой внутренний ресурс и не бери лишнюю тревогу.',
+    },
+    'Лев': {
+      tone: 'Тепло, проявленность и сердце',
+      note: 'Хороший день, чтобы заявить о себе, порадовать себя и поделиться теплом без показного драматизма.',
+    },
+    'Дева': {
+      tone: 'Ясность, порядок и забота о деталях',
+      note: 'Отличный момент навести порядок в делах и мыслях, но не требуй от себя невозможного совершенства.',
+    },
+    'Весы': {
       tone: 'Баланс и диалог',
       note: 'Фокус на гармонии, уважительных границах и честном обмене мнениями.',
     },
-    {
-      sign: 'Луна в Скорпионе ♏',
+    'Скорпион': {
       tone: 'Глубина и честность',
       note: 'Подтексты чувствуются острее обычного — выбирай глубину вместо подозрительности.',
     },
-    {
-      sign: 'Луна в Раке ♋',
-      tone: 'Забота и дом',
-      note: 'Хочется безопасности и своих людей — береги свой внутренний ресурс.',
+    'Стрелец': {
+      tone: 'Горизонты, смысл и вдохновение',
+      note: 'Тянет к новым планам, обучению и широкому взгляду — оставь место для живого интереса.',
     },
-  ];
+    'Козерог': {
+      tone: 'Собранность и надёжная опора',
+      note: 'День хорошо подходит для взвешенных решений и планомерных шагов — не забывай давать себе паузы.',
+    },
+    'Водолей': {
+      tone: 'Нестандартный взгляд и свобода',
+      note: 'Свежие идеи приходят легче, когда не загоняешь себя в жёсткие рамки — цени личное пространство.',
+    },
+    'Рыбы': {
+      tone: 'Тонкая эмпатия и сны',
+      note: 'День для бережности к чувствам, музыки и тишины — не дави на себя и других.',
+    },
+  };
 
-  const dayNum = dateStr
+  const fallbackList = Object.entries(moonSignProfiles).map(([signName, info]) => ({
+    sign: Луна в знаке ,
+    tone: info.tone,
+    note: info.note,
+  }));
+
+  try {
+    const { calculateAstroChart } = await import('@/lib/astro');
+    const chart = await calculateAstroChart(dateStr, '12:00');
+    const rawMoon = String(chart?.moon || '').trim();
+    const matchedKey = Object.keys(moonSignProfiles).find((k) =>
+      rawMoon.toLowerCase().includes(k.toLowerCase())
+    );
+    if (matchedKey) {
+      const profile = moonSignProfiles[matchedKey];
+      return {
+        sign: Луна в знаке ,
+        tone: profile.tone,
+        note: profile.note,
+      };
+    }
+  } catch {
+    // fallback по дате ниже
+  }
+
+  const daySeed = dateStr
     .split('-')
-    .reduce((acc, part) => acc + Number(part || 0), 0);
-  return moonSigns[dayNum % moonSigns.length];
-}
-
-export function getCardOfTheDay(
-  dateStr = new Date().toISOString().slice(0, 10)
-): TarotCardItem {
-  const dayNum = dateStr
-    .split('-')
-    .reduce((acc, part) => acc + Number(part || 0), 0);
-  return TAROT_DECK[dayNum % TAROT_DECK.length];
-}
-
-export function hasActiveSubscription(user: UserProfile): boolean {
-  if (!['week', 'month', 'year'].includes(user.plan_code)) return false;
-  if (!user.subscription_expires_at) return true;
-  return new Date(user.subscription_expires_at).getTime() > Date.now();
-}
-
-export function canRunDeepAnalysis(user: UserProfile): {
-  allowed: boolean;
-  source: 'subscription' | 'paid_credits' | 'free_gift' | 'none';
-} {
-  if (hasActiveSubscription(user)) {
-    return { allowed: true, source: 'subscription' };
-  }
-  if (user.paid_deep_readings_left > 0) {
-    return { allowed: true, source: 'paid_credits' };
-  }
-  if (user.free_deep_readings_left > 0) {
-    return { allowed: true, source: 'free_gift' };
-  }
-  return { allowed: false, source: 'none' };
+    .reduce((acc, part, idx) => acc + Number(part || 0) * (idx + 3), 0);
+  return fallbackList[daySeed % fallbackList.length];
 }

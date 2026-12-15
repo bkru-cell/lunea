@@ -3,7 +3,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   getCardOfTheDay,
-  getDailyAstroBackground,
   TAROT_DECK,
   TarotCardItem,
 } from '@/lib/tarot-and-daily';
@@ -14,7 +13,20 @@ import { NextCardTimer } from '@/components/NextCardTimer';
 interface TodayScreenProps {
   user: UserProfile;
   onGoToRelations: () => void;
+  onDiscussInChat?: (promptText: string) => void;
 }
+
+interface DailyAstroInfo {
+  sign: string;
+  tone: string;
+  note: string;
+}
+
+const DEFAULT_DAILY_ASTRO: DailyAstroInfo = {
+  sign: 'Астрофон дня',
+  tone: 'Загружаю лунный ритм дня...',
+  note: 'Сверяю положение Луны на сегодняшний день.',
+};
 
 const MOODS: Array<{ id: string; label: string; emoji: string }> = [
   { id: 'calm', label: 'Спокойно', emoji: '🌿' },
@@ -45,15 +57,16 @@ function getTodayKey() {
 }
 
 function pickDailyCardBySlot(
+  dayKey: string,
   slot: number,
   userId: string,
   shuffleSalt = 0
 ): TarotCardItem {
-  const seedStr = `${getTodayKey()}:${userId}:${slot}:${shuffleSalt}`;
+  const seedStr = `${dayKey}:${userId}:${slot}:${shuffleSalt}`;
   const seed = seedStr
     .split('')
     .reduce((acc, ch, i) => acc + ch.charCodeAt(0) * (i + 1), 0);
-  return TAROT_DECK[seed % TAROT_DECK.length] || getCardOfTheDay();
+  return TAROT_DECK[seed % TAROT_DECK.length] || getCardOfTheDay(dayKey);
 }
 
 function getDailyShuffleStyle(idx: number, phase: number): React.CSSProperties {
@@ -86,9 +99,11 @@ function formatMoodLabels(ids: string[]): string {
 export default function TodayScreen({
   user,
   onGoToRelations,
+  onDiscussInChat,
 }: TodayScreenProps) {
-  const [astro, setAstro] = useState(() => getDailyAstroBackground());
-  const [card, setCard] = useState<TarotCardItem>(() => getCardOfTheDay());
+  const [dayKey, setDayKey] = useState<string>(() => getTodayKey());
+  const [astro, setAstro] = useState<DailyAstroInfo>(DEFAULT_DAILY_ASTRO);
+  const [card, setCard] = useState<TarotCardItem>(() => getCardOfTheDay(dayKey));
   const [pickedSlot, setPickedSlot] = useState<number | null>(null);
   const [pickingSlot, setPickingSlot] = useState<number | null>(null);
   const [shufflePhase, setShufflePhase] = useState<0 | 1 | 2>(0);
@@ -103,7 +118,18 @@ export default function TodayScreen({
   const name = user.display_name || user.first_name || 'подруга';
   const shuffling = shufflePhase !== 0;
 
+  // Следим за сменой календарных суток (раз в 30 сек), чтобы карта дня строго обновлялась раз в сутки
+  useEffect(() => {
+    const checkDayRollover = () => {
+      const currentKey = getTodayKey();
+      setDayKey((prev) => (prev === currentKey ? prev : currentKey));
+    };
+    const timer = setInterval(checkDayRollover, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
   const fetchDeepCardDetail = async (
+    currentDayKey: string,
     baseCard: TarotCardItem,
     slot: number,
     salt: number,
@@ -134,10 +160,11 @@ export default function TodayScreen({
           loveHint: detail.love_hint || baseCard.loveHint,
           dailyAdvice: detail.daily_advice || baseCard.dailyAdvice,
         };
+        if (getTodayKey() !== currentDayKey) return;
         setCard(enrichedCard);
         try {
           localStorage.setItem(
-            `lunea_daily_pick_${user.id}_${getTodayKey()}`,
+            `lunea_daily_pick_${user.id}_${currentDayKey}`,
             JSON.stringify({ slot, salt, deepCard: enrichedCard })
           );
         } catch {
@@ -152,37 +179,45 @@ export default function TodayScreen({
   };
 
   useEffect(() => {
-    const storageKey = `lunea_daily_pick_${user.id}_${getTodayKey()}`;
+    const storageKey = `lunea_daily_pick_${user.id}_${dayKey}`;
+    let restoredSlot: number | null = null;
+    let restoredSalt = 0;
+    let restoredBaseCard = getCardOfTheDay(dayKey);
+    let hasSavedDeepCard = false;
+
+    setPickedSlot(null);
+    setPickingSlot(null);
+    setShuffleSalt(0);
+    setWasRestored(false);
+    setCard(restoredBaseCard);
+
     try {
       const saved = localStorage.getItem(storageKey);
       if (saved !== null) {
         const parsed = JSON.parse(saved);
         if (typeof parsed === 'number') {
-          const base = pickDailyCardBySlot(parsed, user.id, 0);
+          restoredSlot = parsed;
+          restoredBaseCard = pickDailyCardBySlot(dayKey, parsed, user.id, 0);
           setPickedSlot(parsed);
           setWasRestored(true);
-          setCard(base);
-          fetchDeepCardDetail(base, parsed, 0, '', astro.sign);
+          setCard(restoredBaseCard);
         } else if (parsed && typeof parsed.slot === 'number') {
-          const base = pickDailyCardBySlot(
+          restoredSlot = parsed.slot;
+          restoredSalt = parsed.salt || 0;
+          restoredBaseCard = pickDailyCardBySlot(
+            dayKey,
             parsed.slot,
             user.id,
-            parsed.salt || 0
+            restoredSalt
           );
           setPickedSlot(parsed.slot);
-          setShuffleSalt(parsed.salt || 0);
+          setShuffleSalt(restoredSalt);
           setWasRestored(true);
           if (parsed.deepCard) {
+            hasSavedDeepCard = true;
             setCard(parsed.deepCard);
           } else {
-            setCard(base);
-            fetchDeepCardDetail(
-              base,
-              parsed.slot,
-              parsed.salt || 0,
-              '',
-              astro.sign
-            );
+            setCard(restoredBaseCard);
           }
         }
       }
@@ -190,13 +225,45 @@ export default function TodayScreen({
       // Игнорируем
     }
 
-    fetch('/api/daily')
+    fetch('/api/daily', { cache: 'no-store' })
       .then((r) => r.json())
       .then((data) => {
-        if (data?.astro) setAstro(data.astro);
+        if (data?.astro) {
+          setAstro(data.astro);
+          if (restoredSlot !== null && !hasSavedDeepCard) {
+            fetchDeepCardDetail(
+              dayKey,
+              restoredBaseCard,
+              restoredSlot,
+              restoredSalt,
+              '',
+              data.astro.sign
+            );
+          }
+        } else if (restoredSlot !== null && !hasSavedDeepCard) {
+          fetchDeepCardDetail(
+            dayKey,
+            restoredBaseCard,
+            restoredSlot,
+            restoredSalt,
+            '',
+            DEFAULT_DAILY_ASTRO.sign
+          );
+        }
       })
-      .catch(() => {});
-  }, [user.id]);
+      .catch(() => {
+        if (restoredSlot !== null && !hasSavedDeepCard) {
+          fetchDeepCardDetail(
+            dayKey,
+            restoredBaseCard,
+            restoredSlot,
+            restoredSalt,
+            '',
+            DEFAULT_DAILY_ASTRO.sign
+          );
+        }
+      });
+  }, [user.id, dayKey]);
 
   const handleMoodToggle = async (moodId: string) => {
     const exists = selectedMoods.includes(moodId);
@@ -229,7 +296,17 @@ export default function TodayScreen({
 
   const handlePickCard = (slot: number) => {
     if (pickingSlot !== null || shuffling) return;
-    const chosenCard = pickDailyCardBySlot(slot, user.id, shuffleSalt);
+    const currentDayKey = getTodayKey();
+    if (currentDayKey !== dayKey) {
+      setDayKey(currentDayKey);
+    }
+
+    const chosenCard = pickDailyCardBySlot(
+      currentDayKey,
+      slot,
+      user.id,
+      shuffleSalt
+    );
     const moodText = formatMoodLabels(selectedMoods);
     setPickingSlot(slot);
     setWasRestored(false);
@@ -241,7 +318,7 @@ export default function TodayScreen({
 
       try {
         localStorage.setItem(
-          `lunea_daily_pick_${user.id}_${getTodayKey()}`,
+          `lunea_daily_pick_${user.id}_${currentDayKey}`,
           JSON.stringify({ slot, salt: shuffleSalt })
         );
       } catch {
@@ -259,8 +336,31 @@ export default function TodayScreen({
         }),
       }).catch(() => {});
 
-      fetchDeepCardDetail(chosenCard, slot, shuffleSalt, moodText, astro.sign);
+      fetchDeepCardDetail(
+        currentDayKey,
+        chosenCard,
+        slot,
+        shuffleSalt,
+        moodText,
+        astro.sign
+      );
     }, 300);
+  };
+
+  const handleDiscussDailyCard = () => {
+    if (!onDiscussInChat) return;
+    const moodText = formatMoodLabels(selectedMoods);
+    const prompt = [
+      `Давай обсудим мою карту дня (${dayKey}): «${card.name}» (${card.arcana}).`,
+      astro.sign ? `Астрофон дня: ${astro.sign} (${astro.tone}).` : '',
+      moodText ? `Моё состояние сегодня: ${moodText}.` : '',
+      `Значение карты: ${card.uprightMeaning}`,
+      `Совет дня: ${card.dailyAdvice}`,
+      'Помоги прочувствовать, как этот знак и карта откликаются в моей жизни сегодня.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    onDiscussInChat(prompt);
   };
 
   const handleShareStory = async () => {
@@ -461,13 +561,25 @@ export default function TodayScreen({
               </p>
             )}
 
-            <button
-              type="button"
-              onClick={() => setStoriesOpen(true)}
-              className="w-full py-3 rounded-xl lunea-gold-btn text-xs"
-            >
-              Поделиться картой в Stories ✨
-            </button>
+            <div className="flex flex-col gap-2">
+              {onDiscussInChat && (
+                <button
+                  type="button"
+                  onClick={handleDiscussDailyCard}
+                  className="w-full py-3 rounded-xl bg-[#D98A9C]/20 border border-[#D98A9C]/40 text-xs font-medium text-[#F7F5F0]"
+                >
+                  💬 Обсудить карту дня в чате с подружкой
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setStoriesOpen(true)}
+                className="w-full py-3 rounded-xl lunea-gold-btn text-xs"
+              >
+                Поделиться картой в Stories ✨
+              </button>
+            </div>
           </div>
         )}
       </section>

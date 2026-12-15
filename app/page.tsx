@@ -197,6 +197,7 @@ export default function LuneaHomePage() {
           <TodayScreen
             user={user}
             onGoToRelations={() => setActiveTab('relations')}
+            onDiscussInChat={openChatWithContext}
           />
         )}
 
