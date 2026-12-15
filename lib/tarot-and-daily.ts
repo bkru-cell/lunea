@@ -436,3 +436,34 @@ export async function getDailyAstroBackground(
     .reduce((acc, part, idx) => acc + Number(part || 0) * (idx + 3), 0);
   return fallbackList[daySeed % fallbackList.length];
 }
+
+export function getCardOfTheDay(
+  dateStr = new Date().toISOString().slice(0, 10)
+): TarotCardItem {
+  const dayNum = dateStr
+    .split('-')
+    .reduce((acc, part) => acc + Number(part || 0), 0);
+  return TAROT_DECK[dayNum % TAROT_DECK.length];
+}
+
+export function hasActiveSubscription(user: UserProfile): boolean {
+  if (!['week', 'month', 'year'].includes(user.plan_code)) return false;
+  if (!user.subscription_expires_at) return true;
+  return new Date(user.subscription_expires_at).getTime() > Date.now();
+}
+
+export function canRunDeepAnalysis(user: UserProfile): {
+  allowed: boolean;
+  source: 'subscription' | 'paid_credits' | 'free_gift' | 'none';
+} {
+  if (hasActiveSubscription(user)) {
+    return { allowed: true, source: 'subscription' };
+  }
+  if (user.paid_deep_readings_left > 0) {
+    return { allowed: true, source: 'paid_credits' };
+  }
+  if (user.free_deep_readings_left > 0) {
+    return { allowed: true, source: 'free_gift' };
+  }
+  return { allowed: false, source: 'none' };
+}
