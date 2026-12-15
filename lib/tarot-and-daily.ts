@@ -407,7 +407,7 @@ export async function getDailyAstroBackground(
   };
 
   const fallbackList = Object.entries(moonSignProfiles).map(([signName, info]) => ({
-    sign: Луна в знаке ,
+    sign: `Луна в знаке ${signName}`,
     tone: info.tone,
     note: info.note,
   }));
@@ -422,7 +422,7 @@ export async function getDailyAstroBackground(
     if (matchedKey) {
       const profile = moonSignProfiles[matchedKey];
       return {
-        sign: Луна в знаке ,
+        sign: `Луна в знаке ${matchedKey}`,
         tone: profile.tone,
         note: profile.note,
       };
