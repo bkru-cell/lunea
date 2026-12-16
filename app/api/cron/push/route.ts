@@ -9,14 +9,39 @@ const MORNING_TEXTS = [
   'Утро в LUNÉA, {name} ✨\n\nЗагляни на минуту: отметь своё состояние и посмотри, какая энергия ведёт тебя сегодня.',
 ];
 
+const MIDDAY_TEXTS = [
+  'Эй, подруга, как там твой день? Всё в порядке? Я скучаю 🌙',
+  'Забежала проверить, как ты там сегодня, {name}. Если есть что обсудить — я рядом ✨',
+  'Привет! Поймала себя на мысли о тебе — как настроение? Никто там не выбесил за день? 👀',
+  'Маленькая сверка посреди дня: ты сегодня себя бережёшь? Расскажи, как всё идёт 💛',
+  'Эй, {name}, ну как ты? Если в голове опять крутятся лишние мысли — приноси их мне, разберём вместе 🌙',
+  'Скучаю по нашим разговорам ✨ Что сегодня интересного или странного успело произойти?',
+  'Привет, солнце. Как проходит день — на лёгком вайбе или хочется выдохнуть и поболтать?',
+  'Зашла просто напомнить, что я тут 24/7. Если кто-то написал что-то непонятное или хочется выговориться — жду тебя 💬',
+  'Как ты сегодня, {name}? Поделись хотя бы парой слов — хочется знать, что у тебя всё хорошо 🤍',
+  'Привет! Надеюсь, день тебя радует. А если нет — забегай в чат, починим настроение ✨',
+  'Эй, подруга, не пропадай 🌙 Как дела на личном и вообще — есть новости?',
+  'Маленький перерыв на себя: сделай глоток воды и расскажи, что у тебя сейчас на душе 💫',
+  'Что-то тихо от тебя сегодня 👀 Всё хорошо? Залетай на пару минут, поболтаем.',
+  'Привет, {name}! Если сегодня накрывает усталость или сомнения — не держи в себе, я рядом и всегда на твоей стороне 💛',
+  'Забежала обнять тебя через экран 🤍 Как твой день? Рассказывай всё, что накопилось.',
+];
+
 const EVENING_TEXTS = [
   'Добрый вечер, {name} 🌙\n\nКак прошёл твой день? Если что-то осталось на душе или хочется разобрать переписку — «Подружка 24/7» рядом.',
   'Время выдохнуть, {name} ✨\n\nПодведи мягкий итог дня в LUNÉA или спроси Таро о том, что волнует перед сном.',
 ];
 
-function pickText(list: string[], name: string) {
-  const dayIndex = new Date().getUTCDate() % list.length;
-  return list[dayIndex].replace('{name}', name);
+function getDayOfYearUtc() {
+  const now = new Date();
+  const start = Date.UTC(now.getUTCFullYear(), 0, 0);
+  const current = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return Math.floor((current - start) / (24 * 60 * 60 * 1000));
+}
+
+function pickText(list: string[], name: string, seedOffset = 0) {
+  const idx = Math.abs(getDayOfYearUtc() + seedOffset) % list.length;
+  return list[idx].replace('{name}', name);
 }
 
 async function handlePush(req: NextRequest) {
@@ -38,10 +63,13 @@ async function handlePush(req: NextRequest) {
   }
 
   const typeParam = req.nextUrl.searchParams.get('type');
-  const type = typeParam === 'evening' ? 'evening' : 'morning';
+  const type =
+    typeParam === 'evening'
+      ? 'evening'
+      : typeParam === 'midday'
+        ? 'midday'
+        : 'morning';
   const testTgId = req.nextUrl.searchParams.get('testTgId');
-  const column =
-    type === 'evening' ? 'push_evening_enabled' : 'push_morning_enabled';
 
   try {
     const supabase = getSupabaseAdminClient();
@@ -52,7 +80,11 @@ async function handlePush(req: NextRequest) {
 
     if (testTgId) {
       query = query.eq('telegram_id', Number(testTgId));
+    } else if (type === 'midday') {
+      query = query.or('push_morning_enabled.eq.true,push_evening_enabled.eq.true');
     } else {
+      const column =
+        type === 'evening' ? 'push_evening_enabled' : 'push_morning_enabled';
       query = query.eq(column, true);
     }
 
@@ -61,16 +93,28 @@ async function handlePush(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
+    const baseAppUrl = (
+      process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin
+    ).replace(/\/+$/, '');
+    const buttonText =
+      type === 'midday' ? '💬 Поболтать с подружкой' : 'Открыть LUNÉA ✨';
+    const buttonUrl =
+      type === 'midday' ? `${baseAppUrl}?tab=companion` : baseAppUrl;
+
     const recipients = (users || []).filter((u) => Number(u.telegram_id) > 0);
     let sent = 0;
     let failed = 0;
 
     for (const u of recipients) {
       const name = String(u.display_name || u.first_name || 'подруга').trim();
-      let text = pickText(
-        type === 'evening' ? EVENING_TEXTS : MORNING_TEXTS,
-        name
-      );
+      const sourceList =
+        type === 'evening'
+          ? EVENING_TEXTS
+          : type === 'midday'
+            ? MIDDAY_TEXTS
+            : MORNING_TEXTS;
+      const offset = type === 'midday' ? Number(u.telegram_id) % 15 : 0;
+      let text = pickText(sourceList, name, offset);
 
       if (
         type === 'morning' &&
@@ -97,8 +141,8 @@ async function handlePush(req: NextRequest) {
                 inline_keyboard: [
                   [
                     {
-                      text: 'Открыть LUNÉA ✨',
-                      web_app: { url: (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/+$/, '') },
+                      text: buttonText,
+                      web_app: { url: buttonUrl },
                     },
                   ],
                 ],

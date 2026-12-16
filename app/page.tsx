@@ -35,6 +35,20 @@ export default function LuneaHomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState<NavTab>('today');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    if (
+      tabParam === 'today' ||
+      tabParam === 'relations' ||
+      tabParam === 'tarot' ||
+      tabParam === 'companion' ||
+      tabParam === 'profile'
+    ) {
+      setActiveTab(tabParam);
+    }
+  }, []);
   const [pricingOpen, setPricingOpen] = useState(false);
 
   useEffect(() => {

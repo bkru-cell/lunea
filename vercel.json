@@ -5,6 +5,10 @@
       "schedule": "0 6 * * *"
     },
     {
+      "path": "/api/cron/push?type=midday",
+      "schedule": "0 12 * * *"
+    },
+    {
       "path": "/api/cron/push?type=evening",
       "schedule": "0 18 * * *"
     }
