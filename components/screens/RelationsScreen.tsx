@@ -72,8 +72,8 @@ const COMPAT_LOADING_STEPS = [
 
 function compressImageToJpegBase64(
   file: File,
-  maxSide = 1100,
-  quality = 0.72
+  maxSide = 1400,
+  quality = 0.82
 ): Promise<{ base64: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -1014,28 +1014,73 @@ export default function RelationsScreen({
 
           {activePair && !compatLoading && (
             <section className="space-y-3">
-              <div className="lunea-card rounded-2xl p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-sm font-semibold text-[#F7F5F0]">
-                      {activePair.partner_name}
-                    </h3>
-                    <p className="text-[11px] text-[#9DA3C2]">
-                      {activePair.analysis?.user_sign} +{' '}
-                      {activePair.analysis?.partner_sign}
-                    </p>
-                  </div>
-                  <span className="text-base font-bold text-[#E6C27A] px-3 py-1 rounded-xl bg-[#E6C27A]/10 border border-[#E6C27A]/30">
-                    {activePair.score}%
-                  </span>
-                </div>
+              {(() => {
+                const safeScore = Math.max(0, Math.min(100, Number(activePair.score) || 0));
+                const barMeta =
+                  safeScore >= 85
+                    ? {
+                        label: 'Очень высокая гармония',
+                        fill: 'from-[#34D399] via-[#E6C27A] to-[#F5DFB0]',
+                        badge: 'text-[#34D399] bg-[#34D399]/10 border-[#34D399]/30',
+                      }
+                    : safeScore >= 72
+                      ? {
+                          label: 'Сильное притяжение',
+                          fill: 'from-[#E6C27A] via-[#F2C97D] to-[#D98A9C]',
+                          badge: 'text-[#E6C27A] bg-[#E6C27A]/10 border-[#E6C27A]/30',
+                        }
+                      : safeScore >= 60
+                        ? {
+                            label: 'Живой баланс и рост',
+                            fill: 'from-[#F59E0B] to-[#E6C27A]',
+                            badge: 'text-[#F59E0B] bg-[#F59E0B]/10 border-[#F59E0B]/30',
+                          }
+                        : {
+                            label: 'Контрастный союз',
+                            fill: 'from-[#D98A9C] to-[#F472B6]',
+                            badge: 'text-[#D98A9C] bg-[#D98A9C]/10 border-[#D98A9C]/30',
+                          };
 
-                {activePair.analysis?.short_summary && (
-                  <p className="text-sm text-[#F7F5F0] leading-relaxed">
-                    {activePair.analysis.short_summary}
-                  </p>
-                )}
-              </div>
+                return (
+                  <div className="lunea-card rounded-2xl p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-semibold text-[#F7F5F0]">
+                          {activePair.partner_name}
+                        </h3>
+                        <p className="text-[11px] text-[#9DA3C2]">
+                          {activePair.analysis?.user_sign} +{' '}
+                          {activePair.analysis?.partner_sign}
+                        </p>
+                      </div>
+                      <span
+                        className={`text-base font-bold px-3 py-1 rounded-xl border tabular-nums ${barMeta.badge}`}
+                      >
+                        {safeScore}%
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-[#9DA3C2]">Ваша совместимость</span>
+                        <span className="font-medium text-[#F7F5F0]">{barMeta.label}</span>
+                      </div>
+                      <div className="w-full h-2.5 rounded-full bg-[#0B0D1E] border border-white/10 overflow-hidden p-[1px]">
+                        <div
+                          className={`h-full rounded-full bg-gradient-to-r ${barMeta.fill} transition-all duration-700`}
+                          style={{ width: `${safeScore}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    {activePair.analysis?.short_summary && (
+                      <p className="text-sm text-[#F7F5F0] leading-relaxed">
+                        {activePair.analysis.short_summary}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
 
               {Array.isArray(activePair.analysis?.chapters) &&
               activePair.analysis.chapters.length > 0 ? (

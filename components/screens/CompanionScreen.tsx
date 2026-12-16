@@ -28,7 +28,7 @@ async function compressImageFile(file: File): Promise<AttachedPhoto> {
       const img = new Image();
       img.onerror = () => reject(new Error('Не удалось загрузить изображение'));
       img.onload = () => {
-        const maxSide = 800;
+        const maxSide = 1400;
         let { width, height } = img;
         if (width > maxSide || height > maxSide) {
           if (width >= height) {
@@ -44,7 +44,7 @@ async function compressImageFile(file: File): Promise<AttachedPhoto> {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx?.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
         const base64 = dataUrl.split(',')[1] || '';
         resolve({
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
