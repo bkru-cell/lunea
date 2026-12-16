@@ -46,11 +46,34 @@ function pickText(list: string[], name: string, seedOffset = 0) {
 
 async function handlePush(req: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
+
   if (cronSecret) {
     const authHeader = req.headers.get('authorization');
     const querySecret = req.nextUrl.searchParams.get('secret');
-    if (authHeader !== `Bearer ${cronSecret}` && querySecret !== cronSecret) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const hasValidSecret =
+      authHeader === `Bearer ${cronSecret}` || querySecret === cronSecret;
+
+    if (!hasValidSecret) {
+      let isAdminTest = false;
+      const numericTestId = Number(testTgId);
+
+      if (testTgId && Number.isFinite(numericTestId) && numericTestId > 0) {
+        try {
+          const supabaseAuth = getSupabaseAdminClient();
+          const { data: adminUser } = await supabaseAuth
+            .from('users')
+            .select('is_admin')
+            .eq('telegram_id', numericTestId)
+            .maybeSingle();
+          isAdminTest = Boolean(adminUser?.is_admin);
+        } catch {
+          isAdminTest = false;
+        }
+      }
+
+      if (!isAdminTest) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
     }
   }
 
@@ -69,7 +92,6 @@ async function handlePush(req: NextRequest) {
       : typeParam === 'midday'
         ? 'midday'
         : 'morning';
-  const testTgId = req.nextUrl.searchParams.get('testTgId');
 
   try {
     const supabase = getSupabaseAdminClient();
