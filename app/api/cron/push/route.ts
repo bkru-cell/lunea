@@ -45,6 +45,7 @@ function pickText(list: string[], name: string, seedOffset = 0) {
 }
 
 async function handlePush(req: NextRequest) {
+  const testTgId = req.nextUrl.searchParams.get('testTgId');
   const cronSecret = process.env.CRON_SECRET;
 
   if (cronSecret) {
